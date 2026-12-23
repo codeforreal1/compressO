@@ -46,7 +46,7 @@ The [cache guard](../../gpui-app/src/sys/fs_ops.rs#L382) relies on those values 
 | --- | --- | --- |
 | Localization | [Settings](../../gpui-app/src/ui/settings_dialog), media info, timeline and save messages use shared locale keys. Both coverage checks pass in 16 locales. | Check long labels and runtime errors in translated builds. |
 | History | [History](../../gpui-app/src/sys/history.rs) groups old clip IDs by job and records output counts and total bytes for new jobs. | Test an upgrade with a large history. |
-| Metadata | GPUI has a [tag editor](../../gpui-app/src/app/video_screen.rs#L6222). No equivalent of the [creation-time control](../../src/routes/(root)/ui/output-settings/video-settings/others/Metadata.tsx#L365) was found there. | Restore for supported containers. |
+| Metadata | The [audio and video editor](../../gpui-app/src/app/video_screen.rs) supports keeping, replacing and removing individual tags, including creation time in UTC. | Verify each action in the exported file and check that reverting a preset clears per-file edits. |
 | Target size | The [progress caption](../../gpui-app/src/ui/components/compression_progress.rs) displayed quality estimates, bitrate limits and retry messages during instrumented macOS runs. | Check visual fit at different UI scales. |
 | Image preview | The [GPUI image screen](../../gpui-app/src/app/image_screen.rs#L10) documents the fullscreen toggle as omitted. | Review whether zoom satisfies the release scope. |
 | Diagnostics | [Logging](../../gpui-app/src/sys/logging.rs) records panics, native faults and unclean sessions. Rotation and retention have regression coverage. | Verify packaged Windows and Linux fault handling. |
@@ -55,12 +55,14 @@ The [cache guard](../../gpui-app/src/sys/fs_ops.rs#L382) relies on those values 
 
 ## Features present in source and remaining acceptance checks
 
+- [ ] **Before beta** — Check the reported audio waveform rendering issue in audio files and videos with sound. Verify that peaks and quiet sections line up with playback after seeking and resizing the window.
+
 Structural checks found no missing public field names in corresponding compression domain structs and the same 27 distinct Request variants referenced by both CLI servers. Matching field names and handlers alone cannot establish equivalent defaults, validation, serialization or output.
 
 | Area | GPUI evidence | Exercise in the packaged candidate |
 | --- | --- | --- |
-| Video and audio | [Playback and comparison](../../gpui-app/src/app/video_screen.rs#L797), [frame copy](../../gpui-app/src/app/video_screen.rs#L1555), [subtitle extraction](../../gpui-app/src/app/video_screen.rs#L7348), trim, transforms, waveform, clips and target size | Portrait and cover-art MP4, seek and audio sync, compare, trim and speed, GIF, clips, Windows console flashes and Linux playback on hardware |
-| Images | [Image screen](../../gpui-app/src/app/image_screen.rs) and [encoding](../../gpui-app/src/core/image.rs) | Alpha, HDR, metadata, rotation, target size and packaged codecs |
+| Video and audio | [Player](../../gpui-app/src/core/video_player.rs), [editor](../../gpui-app/src/app/video_screen.rs) and [Denoise Voice](VOICE_DENOISE.md) | Check portrait and cover-art MP4, resizing, seek, audio sync, trim, speed, GIF, clips and direct output preview. Cancel denoising during each stage. Check software fallback and Windows console flashes. |
+| Images | [Image screen](../../gpui-app/src/app/image_screen.rs) and [encoding](../../gpui-app/src/core/image.rs) | Compare slider, alpha, HDR, metadata, rotation, target size and packaged codecs |
 | PDF and Office | [Document screen](../../gpui-app/src/app/document_screen.rs) and [Office rendering](../../gpui-app/src/core/office_preview.rs) | Reverse ranges, rotate, split, merge, image export and native output. Output selection must stay unchanged when toggling an option. |
 | Batch and saving | [Batch screen](../../gpui-app/src/app/batch_screen.rs) and [planning](../../gpui-app/src/core/planning.rs) | Mixed formats, per-item overrides, folder hierarchy, naming collisions, larger outputs, partial failure and retry |
 | Presets and automation | [Contract](../../gpui-app/src/core/contract/mod.rs), [server](../../gpui-app/src/sys/cli_server.rs) and [shared CLI/MCP](../../src-tauri/cli) | Apply one saved preset per media family via every entry point. Compare format, output count, names, destination and history. Keep page edits specific to the file. |
@@ -69,7 +71,9 @@ Structural checks found no missing public field names in corresponding compressi
 
 Linux tray behavior depends on the desktop host. Linux tint is deliberately disabled and [clipboard watching is gated](../../gpui-app/src/ui/settings_dialog/drop_zone.rs#L140). Native playback replaces the WebKit-specific controls. Office rendering is approximate. Editing native Office files as if they were fixed PDF pages is outside this release scope.
 
-## Verification scope
+## Original verification scope
+
+For current results and outstanding release checks, see the [migration tracker](../../gpui-app/MIGRATION_TRACKER.md#50-beta-readiness).
 
 This is a source review with local automated checks. Packaged side-by-side interaction, actual upgrade profiles, updater delivery and OS-specific behavior remain unverified in this pass.
 

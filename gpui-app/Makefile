@@ -22,6 +22,7 @@ clippy: ## Cargo clippy (warnings allowed)
 	cargo clippy --bin CompressO
 
 i18n-check: ## Verify GPUI i18n keys exist in all 16 locales
+	node scripts/check-translations.mjs
 	node scripts/check-i18n.mjs
 
 gallery: ## Run dev component gallery (feature-gated; never in production)
@@ -31,13 +32,13 @@ fmt: ## Format GPUI Rust sources
 	cargo fmt
 
 app: ## Build release macOS CompressO.app bundle (no DMG)
-	node ../scripts/build-gpui-mac.mjs --no-dmg
+	node scripts/build-gpui-mac.mjs --no-dmg
 
 dmg: ## Build release macOS CompressO.app bundle and .dmg installer
-	node ../scripts/build-gpui-mac.mjs
+	node scripts/build-gpui-mac.mjs
 
 dmg.intel: ## Build Intel (x86_64) macOS .app bundle and .dmg (cross-build)
-	node ../scripts/build-gpui-mac.mjs --target x86_64-apple-darwin
+	node scripts/build-gpui-mac.mjs --target x86_64-apple-darwin
 
 clean: ## Clean Cargo build artifacts
 	cargo clean

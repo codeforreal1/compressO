@@ -1408,6 +1408,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "compresso-cli"
+version = "5.0.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tokio",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "compresso-dpdfnet"
 version = "0.1.0"
 dependencies = [

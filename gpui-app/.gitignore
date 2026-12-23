@@ -1,0 +1,7 @@
+/binaries/
+/tool-bundle/
+/.toolchain-cache/
+target/
+.DS_Store
+latest.json
+.env

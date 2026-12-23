@@ -1135,25 +1135,7 @@ pub fn queue_action_via_bridge(action: &str) -> Result<Value, String> {
 /// Bundled-ffmpeg candidates for spike-local thumbnail extraction
 /// (v30 item 1; labeled spike-local until backend-mediated).
 pub(crate) fn spike_ffmpeg() -> Option<std::path::PathBuf> {
-    // Packaged layout first (v37): sidecar next to the executable.
-    let exe_sidecar = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
-        .map(|d| {
-            d.join(format!(
-                "compresso_ffmpeg-{}-unknown-linux-gnu",
-                std::env::consts::ARCH
-            ))
-        });
-    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
-    if let Some(p) = exe_sidecar {
-        candidates.push(p);
-    }
-    candidates.push(std::path::PathBuf::from(
-        "src-tauri/bin/compresso_ffmpeg-x86_64-unknown-linux-gnu",
-    ));
-    candidates.push(std::path::PathBuf::from("/usr/bin/ffmpeg"));
-    candidates.into_iter().find(|p| p.exists())
+    crate::core::tools::resolve_tool(crate::core::tools::BundledTool::Ffmpeg).ok()
 }
 
 /// Extract one thumbnail PNG for an inspected file (spike-local,
@@ -1441,7 +1423,6 @@ fn backend_binary() -> Option<std::path::PathBuf> {
             candidates.push(dir.join("compressO"));
         }
     }
-    candidates.push(std::path::PathBuf::from("src-tauri/target/debug/compressO"));
     candidates.into_iter().find(|p| p.exists())
 }
 

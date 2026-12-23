@@ -2290,7 +2290,7 @@ impl Render for PdfView {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }))
-            .tooltip(self.tip("Go to page (⌘⌥G)"));
+            .tooltip(self.tip(format!("{} (⌘⌥G)", crate::i18n::t("pdfViewer.goTo"))));
 
         // The table-of-contents toggle sits at the left, next to the title, since the
         // panel opens on that side. Only shown when the PDF has an outline.
@@ -2303,7 +2303,7 @@ impl Render for PdfView {
             self.control("pdf-toc", "≡")
                 .bg(toc_bg)
                 .on_click(cx.listener(|this, _, _window, cx| this.toggle_toc(cx)))
-                .tooltip(self.tip("Table of contents"))
+                .tooltip(self.tip(crate::i18n::t("pdfViewer.contents")))
         });
 
         // Header: [☰] filename · N pages … (spacer) … page nav · zoom.
@@ -2324,25 +2324,25 @@ impl Render for PdfView {
             .child(
                 div()
                     .text_color(style.header_muted)
-                    .child(format!("· {total} pages")),
+                    .child(format!("· {} {total}", crate::i18n::t("documentInfo.pages"))),
             )
             .child(div().flex_1())
             .child(
                 self.control("pdf-prev", "‹")
                     .on_click(cx.listener(|this, _, _window, cx| this.prev_page(cx)))
-                    .tooltip(self.tip("Previous page (PageUp)")),
+                    .tooltip(self.tip(format!("{} (PageUp)", crate::i18n::t("pdfViewer.previousPage")))),
             )
             .child(counter)
             .child(
                 self.control("pdf-next", "›")
                     .on_click(cx.listener(|this, _, _window, cx| this.next_page(cx)))
-                    .tooltip(self.tip("Next page (PageDown)")),
+                    .tooltip(self.tip(format!("{} (PageDown)", crate::i18n::t("pdfViewer.nextPage")))),
             )
             .child(div().w(px(1.0)).h(px(14.0)).mx(px(4.0)).bg(style.border))
             .child(
                 self.control("pdf-zoom-out", "−")
                     .on_click(cx.listener(|this, _, _window, cx| this.zoom_out(cx)))
-                    .tooltip(self.tip("Zoom out (⌘−)")),
+                    .tooltip(self.tip(format!("{} (⌘−)", crate::i18n::t("pdfViewer.zoomOut")))),
             )
             .child(
                 self.control(
@@ -2350,15 +2350,15 @@ impl Render for PdfView {
                     format!("{}%", (self.zoom * 100.0).round() as i32),
                 )
                 .on_click(cx.listener(|this, _, _window, cx| this.reset_zoom(cx)))
-                .tooltip(self.tip("Reset zoom (⌘0)")),
+                .tooltip(self.tip(format!("{} (⌘0)", crate::i18n::t("pdfViewer.resetZoom")))),
             )
             .child(
                 self.control("pdf-zoom-in", "+")
                     .on_click(cx.listener(|this, _, _window, cx| this.zoom_in(cx)))
                     .tooltip(self.tip(if cfg!(target_os = "macos") {
-                        "Zoom in (⌘+)"
+                        format!("{} (⌘+)", crate::i18n::t("pdfViewer.zoomIn"))
                     } else {
-                        "Zoom in (Ctrl+=)"
+                        format!("{} (Ctrl+=)", crate::i18n::t("pdfViewer.zoomIn"))
                     })),
             )
             .child(div().w(px(1.0)).h(px(14.0)).mx(px(4.0)).bg(style.border))
@@ -2366,7 +2366,7 @@ impl Render for PdfView {
                 let mut c = self
                     .control("pdf-fit-width", "↔")
                     .on_click(cx.listener(|this, _, _window, cx| this.fit_width(cx)))
-                    .tooltip(self.tip("Fit width"));
+                    .tooltip(self.tip(crate::i18n::t("pdfViewer.fitWidth")));
                 if self.fit == Some(FitMode::Width) {
                     c = c.bg(style.placeholder_bg);
                 }
@@ -2376,7 +2376,7 @@ impl Render for PdfView {
                 let mut c = self
                     .control("pdf-fit-page", "⤢")
                     .on_click(cx.listener(|this, _, _window, cx| this.fit_page(cx)))
-                    .tooltip(self.tip("Fit page"));
+                    .tooltip(self.tip(crate::i18n::t("pdfViewer.fitPage")));
                 if self.fit == Some(FitMode::Page) {
                     c = c.bg(style.placeholder_bg);
                 }
@@ -2416,7 +2416,7 @@ impl Render for PdfView {
                 .child("✎")
                 .child(div().w(px(12.0)).h(px(2.0)).rounded(px(1.0)).bg(active))
                 .on_click(cx.listener(|this, _, _window, cx| this.toggle_select_mode(cx)))
-                .tooltip(self.tip("Highlight — pick a color (⌘⇧H)"));
+                .tooltip(self.tip(format!("{} (⌘⇧H)", crate::i18n::t("pdfViewer.highlight"))));
             // The area (box) tool: same pen state + palette, but a drag marks a
             // page region instead of selecting text — for figures and scans.
             let area_bg = if self.selecting && self.area_mode {
@@ -2442,7 +2442,7 @@ impl Render for PdfView {
                 .child("⬚")
                 .child(div().w(px(12.0)).h(px(2.0)).rounded(px(1.0)).bg(active))
                 .on_click(cx.listener(|this, _, _window, cx| this.toggle_area_mode(cx)))
-                .tooltip(self.tip("Area highlight — drag a box over a region"));
+                .tooltip(self.tip(crate::i18n::t("pdfViewer.highlightArea")));
 
             // Color-picker row, joining the popover stack below the header.
             if self.palette_open && !self.palette.is_empty() {
@@ -2501,7 +2501,7 @@ impl Render for PdfView {
                 self.control("pdf-find", "🔍")
                     .bg(bg)
                     .on_click(cx.listener(|this, _, _window, cx| this.toggle_search(cx)))
-                    .tooltip(self.tip("Find (⌘F)")),
+                    .tooltip(self.tip(format!("{} (⌘F)", crate::i18n::t("pdfViewer.find")))),
             )
         };
 
@@ -2759,9 +2759,9 @@ impl Render for PdfView {
                 .values()
                 .any(|s| matches!(s, TextSlot::Loading))
             {
-                "searching…".to_string()
+                crate::i18n::t("common.loading").to_string()
             } else if self.matches.is_empty() {
-                "no results".to_string()
+                crate::i18n::t("pdfViewer.noResults").to_string()
             } else {
                 format!(
                     "{} / {}",
@@ -2794,7 +2794,7 @@ impl Render for PdfView {
             } else {
                 field
                     .child(caret())
-                    .child(div().text_color(style.header_muted).child("Find…"))
+                    .child(div().text_color(style.header_muted).child(format!("{}…", crate::i18n::t("pdfViewer.find"))))
             };
             popovers.push(
                 div()
@@ -2814,17 +2814,17 @@ impl Render for PdfView {
                     .child(
                         self.control("pdf-find-prev", "‹")
                             .on_click(cx.listener(|this, _, _w, cx| this.prev_match(cx)))
-                            .tooltip(self.tip_if(true, "Previous match (⇧⏎ / ⌘⇧G)")),
+                            .tooltip(self.tip_if(true, format!("{} (⇧⏎ / ⌘⇧G)", crate::i18n::t("pdfViewer.previousMatch")))),
                     )
                     .child(
                         self.control("pdf-find-next", "›")
                             .on_click(cx.listener(|this, _, _w, cx| this.next_match(cx)))
-                            .tooltip(self.tip_if(true, "Next match (⏎ / ⌘G)")),
+                            .tooltip(self.tip_if(true, format!("{} (⏎ / ⌘G)", crate::i18n::t("pdfViewer.nextMatch")))),
                     )
                     .child(
                         self.control("pdf-find-close", "✕")
                             .on_click(cx.listener(|this, _, _w, cx| this.close_search(cx)))
-                            .tooltip(self.tip_if(true, "Close (Esc)")),
+                            .tooltip(self.tip_if(true, format!("{} (Esc)", crate::i18n::t("common.close")))),
                     )
                     .into_any_element(),
             );
@@ -2957,7 +2957,7 @@ impl Render for PdfView {
                     .cursor_pointer()
                     .hover(|s| s.bg(style.placeholder_bg))
                     .child("↑")
-                    .tooltip(self.tip("Scroll to top (Home)"))
+                    .tooltip(self.tip(format!("{} (Home)", crate::i18n::t("pdfViewer.scrollTop"))))
                     .on_click(cx.listener(|this, _, _window, cx| this.go_to_page(0, cx)))
             })
         };

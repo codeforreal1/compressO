@@ -6,7 +6,7 @@ use std::io::Cursor;
 
 use rodio::{Decoder, OutputStream, Sink};
 
-const COMPLETION_SOUND: &[u8] = include_bytes!("../../../src/assets/sounds/chime.wav");
+const COMPLETION_SOUND: &[u8] = include_bytes!("../../assets/sounds/chime.wav");
 
 /// Plays the completion sound on a background thread so the audio stream stays alive until done.
 pub fn play_completion_sound() {

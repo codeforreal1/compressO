@@ -1,11 +1,11 @@
 # Builds CompressO for Apple Silicon & Intel Macs, Windows & Linux, signs the updater files and
-# uploads everything to a draft release of the version in package.json, with the latest.json the
+# uploads everything to a draft release of the version in the GPUI Cargo workspace, with the latest.json the
 # app's updater reads. Test the installers from the draft, then publish it (Releases -> Edit ->
 # Publish release): drafts are only visible to the repository's maintainers & never the latest
 # release, so the updater only offers the version once it is published. Run it from the Actions tab
 # (Release build -> Run workflow). Only a complete build replaces the previous draft.
 #
-# The updater files are signed with the key of the updater's public key (tauri.conf.json), kept as
+# The updater files are signed with the key of the updater's public key (src/sys/updater_signature.rs), kept as
 # repository secrets (Settings -> Secrets and variables -> Actions): TAURI_SIGNING_PRIVATE_KEY (the
 # content of the .key file) & TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
 name: Release build
@@ -24,6 +24,10 @@ permissions:
 env:
   STAGING_TAG: ci-draft-${{ github.run_id }}-${{ github.run_attempt }}
 
+defaults:
+  run:
+    working-directory: gpui-app
+
 jobs:
   draft:
     name: Prepare the staging draft
@@ -34,25 +38,17 @@ jobs:
       id: ${{ steps.stage.outputs.id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .node-version
+          node-version-file: gpui-app/.node-version
 
       - id: version
         name: Read the version
         run: |
-          version=$(jq -r .version package.json)
-          app_version=$(jq -r .version src-tauri/tauri.conf.json)
-          gpui_version=$(python3 -c 'import tomllib; print(tomllib.load(open("gpui-app/Cargo.toml", "rb"))["package"]["version"])')
-          if [ "$version" != "$gpui_version" ]; then
-            echo "::error::package.json ($version) and gpui-app/Cargo.toml ($gpui_version) have different versions."
-            exit 1
-          fi
-          if [ "$version" != "$app_version" ]; then
-            echo "::error::package.json ($version) and src-tauri/tauri.conf.json ($app_version) have different versions."
-            exit 1
-          fi
+          version=$(node scripts/version.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - id: stage
@@ -64,7 +60,7 @@ jobs:
           existing=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq "[.[] | select(.tag_name == \"$VERSION\")]")
           if echo "$existing" | jq -e 'any(.draft == false)' > /dev/null; then
-            echo "::error::Version $VERSION is already released. Raise the version in package.json & src-tauri/tauri.conf.json (and add it to CHANGELOG.md) first."
+            echo "::error::Version $VERSION is already released. Raise the version in the GPUI Cargo workspace (and add it to CHANGELOG.md) first."
             exit 1
           fi
           node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
@@ -103,6 +99,7 @@ jobs:
       TARGET: ${{ matrix.target }}
     steps:
       - name: Check the signing key
+        working-directory: .
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -113,6 +110,8 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: gpui-app
 
       - name: Install the Linux libraries
         if: runner.os == 'Linux'
@@ -132,20 +131,9 @@ jobs:
           sudo xcode-select -s "$xcode"
           swift --version
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      # Keep in sync with rust-toolchain.toml. Pinning the compiler also pins Cargo's build
-      # directory layout and avoids release builds changing behavior when a new stable ships.
-      - uses: dtolnay/rust-toolchain@1.95.0
-        with:
-          targets: ${{ matrix.target }}
+          node-version-file: gpui-app/.node-version
 
       - name: Install the GPUI toolchain
         run: rustup toolchain install nightly --profile minimal --target ${{ matrix.target }}
@@ -153,21 +141,20 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: |
-            src-tauri -> target
             gpui-app -> target
           key: ${{ matrix.target }}
 
-      # `pnpm install` runs `fnm use` first (pnpm:devPreinstall); Node is already set up here
-      - name: Stand in for fnm
-        shell: bash
+      - name: Install NSIS
+        if: runner.os == 'Windows'
         run: |
-          mkdir -p "$RUNNER_TEMP/fnm"
-          printf '#!/bin/sh\nexit 0\n' > "$RUNNER_TEMP/fnm/fnm"
-          chmod +x "$RUNNER_TEMP/fnm/fnm"
-          printf '@exit /b 0\r\n' > "$RUNNER_TEMP/fnm/fnm.cmd"
-          echo "$RUNNER_TEMP/fnm" >> "$GITHUB_PATH"
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH
 
-      - run: pnpm install --frozen-lockfile
+      - name: Build and test the updater signer
+        run: |
+          cargo test --locked --release --manifest-path scripts/verify-updater/Cargo.toml
+          cargo build --locked --release --manifest-path scripts/verify-updater/Cargo.toml --bin sign
 
       - name: Verify bundled image encoders
         run: node scripts/check-image-encoders.mjs ${{ matrix.target }}
@@ -175,12 +162,11 @@ jobs:
       - name: Build and test GPUI for macOS
         if: runner.os == 'macOS'
         run: |
-          pnpm i18n:check
-          node gpui-app/scripts/check-i18n.mjs
+          node scripts/check-translations.mjs
+          node scripts/check-i18n.mjs
           node scripts/build-gpui-mac.mjs --target "$TARGET"
           node scripts/test-gpui-mac.mjs
-          cd gpui-app
-          cargo test --locked --bin CompressO
+          cargo test --locked --workspace
           cargo test --locked --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
           cargo test --locked --bin CompressO core::image_codecs::tests -- --ignored
 
@@ -191,28 +177,34 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           arch=$([ "$TARGET" = aarch64-apple-darwin ] && echo aarch64 || echo x64)
-          archive="gpui-app/target/release/bundle/macos/CompressO_${VERSION}_${arch}.app.tar.gz"
-          pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$archive"
+          archive="target/release/bundle/macos/CompressO_${VERSION}_${arch}.app.tar.gz"
+          scripts/verify-updater/target/release/sign "$archive"
           test -s "$archive.sig"
-          hdiutil verify "gpui-app/target/release/bundle/dmg/CompressO_${VERSION}_${arch}.dmg"
+          hdiutil verify "target/release/bundle/dmg/CompressO_${VERSION}_${arch}.dmg"
 
       - name: Build the native GPUI app, CLI and offline tools
         if: runner.os != 'macOS'
         shell: bash
         run: |
-          pnpm i18n:check
-          node gpui-app/scripts/check-i18n.mjs
+          node scripts/check-translations.mjs
+          node scripts/check-i18n.mjs
           node scripts/prepare-tools.mjs
           node scripts/build-cli.mjs
-          cd gpui-app
           cargo build --locked --release --target "$TARGET" --bin CompressO
-          cargo test --locked --target "$TARGET" --bin CompressO
+          cargo test --locked --target "$TARGET" --workspace
           cargo test --locked --target "$TARGET" --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
           cargo test --locked --target "$TARGET" --bin CompressO core::image_codecs::tests -- --ignored
 
       - name: Package GPUI with NSIS
         if: runner.os == 'Windows'
         run: node scripts/package-gpui-windows.mjs
+
+      - name: Check Windows install, upgrade, CLI and uninstall
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        env:
+          INSTALL_TEST_RUNNER: ${{ runner.environment }}
+        run: ./scripts/test-gpui-windows.ps1
 
       - name: Package GPUI as DEB, RPM, Arch and AppImage
         if: runner.os == 'Linux'
@@ -225,7 +217,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          bundle=gpui-app/target/release/bundle
+          bundle=target/release/bundle
           case "$TARGET" in
             *-windows-*) artifacts=("$bundle/nsis/CompressO_${VERSION}_x64-setup.exe") ;;
             *-linux-*)
@@ -238,7 +230,7 @@ jobs:
           esac
           for file in "${artifacts[@]}"; do
             test -s "$file"
-            pnpm tauri signer sign -k "$TAURI_SIGNING_PRIVATE_KEY" -p "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" "$file"
+            scripts/verify-updater/target/release/sign "$file"
             test -s "$file.sig"
             # Pacman interprets a sibling .sig as a native OpenPGP signature.
             case "$file" in
@@ -250,7 +242,7 @@ jobs:
       - name: Collect the release files
         shell: bash
         run: |
-          bundle="gpui-app/target/release/bundle"
+          bundle="target/release/bundle"
           mkdir release-files
           case "$TARGET" in
             *-apple-darwin)
@@ -279,7 +271,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: dependency-sources-${{ matrix.target }}
-          path: dependency-source-artifacts/
+          path: gpui-app/dependency-source-artifacts/
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -294,7 +286,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: signatures-${{ matrix.target }}
-          path: release-files/*.sig
+          path: gpui-app/release-files/*.sig
 
   dependency-sources:
     name: Package combined dependency sources
@@ -305,10 +297,12 @@ jobs:
       DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .node-version
+          node-version-file: gpui-app/.node-version
 
       - name: Test dependency source packaging
         run: node --test tests/test-dependency-sources.mjs
@@ -316,7 +310,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: dependency-sources-*
-          path: dependency-source-artifacts
+          path: gpui-app/dependency-source-artifacts
           merge-multiple: true
 
       - name: Package and verify every platform's sources
@@ -336,6 +330,8 @@ jobs:
       DRAFT_TAG: ${{ needs.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          sparse-checkout: gpui-app
 
       - uses: actions/setup-node@v4
         with:
@@ -344,13 +340,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: signatures-*
-          path: signatures
+          path: gpui-app/signatures
           merge-multiple: true
 
       # Where scripts/generate-latest-json.mjs reads them, as after building on each platform
       - name: Put the signatures where the script reads them
         run: |
-          target=src-tauri/target
+          target=target
           for arch in aarch64 x86_64; do
             name=$([ "$arch" = aarch64 ] && echo aarch64 || echo x64)
             mkdir -p "$target/$arch-apple-darwin/release/bundle/macos"
@@ -379,7 +375,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$DRAFT_TAG" latest.json --clobber
 
-      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: dtolnay/rust-toolchain@nightly
 
       - name: Test updater manifest mappings
         run: node --test tests/test-updater-assets.mjs

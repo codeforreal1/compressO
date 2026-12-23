@@ -550,7 +550,7 @@ mod tests {
             find_macos_app_bundle(bundled).as_deref(),
             Some(Path::new("/Applications/CompressO.app"))
         );
-        let dev = Path::new("/Users/niraj/Documents/compressO/gpui-app/target/debug/CompressO");
+        let dev = Path::new("/tmp/compresso/target/debug/CompressO");
         assert_eq!(find_macos_app_bundle(dev), None);
     }
 

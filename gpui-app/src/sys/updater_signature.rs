@@ -3,7 +3,7 @@
 use base64::Engine as _;
 use minisign_verify::{PublicKey, Signature};
 
-/// Pinned minisign public key matching `src-tauri/tauri.conf.json` (`6CF23E01C75678F8`).
+/// Pinned minisign public key shared with 4.x releases (`6CF23E01C75678F8`).
 pub const UPDATER_PUBKEY_B64: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDRjIzRTAxQzc1Njc4RjgKUldUNGVGYkhBVDd5YkJNejh2aHlOeS9XekFOcUlxUXhIYlBLS1ZLdHJzVW4zRVE1QUhUUjZOd0QK";
 
 fn decode_pubkey() -> Result<PublicKey, String> {

@@ -9,7 +9,7 @@
 //! - If already extracted by this GPUI generation, startup
 //!   verifies the installation and marks ready immediately.
 //! - In dev mode (`cargo run` without a packaged `tool-bundle`), falls back to
-//!   repo sidecars in `src-tauri/bin/`.
+//!   repo sidecars in `bin/`.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -641,7 +641,7 @@ fn legacy_marker_does_not_skip_gpui_setup() {
 #[test]
 #[ignore = "requires the release tool archive for this target"]
 fn release_bundle_round_trip() {
-    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src-tauri/tool-bundle");
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("tool-bundle");
     let profile = tempfile::tempdir().unwrap();
     let manifest: Manifest =
         serde_json::from_slice(&fs::read(resources.join("manifest.json")).unwrap()).unwrap();

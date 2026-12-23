@@ -979,9 +979,9 @@ impl RenderOnce for SettingsDialog {
             },
         );
         let preset_std_input = window.use_keyed_state(
-            ElementId::Name("settings-preset-std-name".into()),
+            ElementId::Name(format!("settings-preset-std-name-{}", i18n::language()).into()),
             cx,
-            |window, cx| InputState::new(window, cx).default_value("Standard"),
+            |window, cx| InputState::new(window, cx).default_value(i18n::t("presets.standard")),
         );
 
         // Persist template edits whenever the input value diverges from stored state

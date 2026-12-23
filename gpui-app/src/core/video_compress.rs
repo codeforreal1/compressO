@@ -762,12 +762,18 @@ mod tests {
 
     #[test]
     fn compresses_real_sample_video_with_bundled_ffmpeg() {
-        let sample = PathBuf::from(
-            "/Users/niraj/.gemini/antigravity/brain/3c0aa207-ed14-458d-8a1a-233b47ffb308/video-parity/sample.mp4",
-        );
-        if !sample.is_file() {
-            return;
-        }
+        let dir = tempfile::tempdir().unwrap();
+        let sample = dir.path().join("sample.mp4");
+        let status = tool_command(BundledTool::Ffmpeg)
+            .unwrap()
+            .args([
+                "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=1280x720:d=2:r=24",
+                "-c:v", "libx264", "-preset", "ultrafast",
+            ])
+            .arg(&sample)
+            .status()
+            .unwrap();
+        assert!(status.success(), "generate video fixture");
         let media = probe_media(sample, None).expect("probe sample.mp4");
         assert_eq!(media.width, Some(1280));
         assert_eq!(media.height, Some(720));

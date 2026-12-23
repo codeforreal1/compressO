@@ -1,0 +1,252 @@
+[
+  {
+    "ext": [
+      "mp4"
+    ],
+    "mimeType": "video/mp4",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "mov"
+    ],
+    "mimeType": "video/quicktime",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "mkv"
+    ],
+    "mimeType": "video/x-matroska",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "webm"
+    ],
+    "mimeType": "video/webm",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "avi"
+    ],
+    "mimeType": "video/x-msvideo",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "ts",
+      "mts",
+      "m2ts"
+    ],
+    "mimeType": "video/mp2t",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "m4v"
+    ],
+    "mimeType": "video/x-m4v",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "png"
+    ],
+    "mimeType": "image/png",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "jpg",
+      "jpeg"
+    ],
+    "mimeType": "image/jpeg",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "webp"
+    ],
+    "mimeType": "image/webp",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "gif"
+    ],
+    "mimeType": "image/gif",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "svg"
+    ],
+    "mimeType": "image/svg+xml",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "avif"
+    ],
+    "mimeType": "image/avif",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "bmp"
+    ],
+    "mimeType": "image/bmp",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "tiff",
+      "tif"
+    ],
+    "mimeType": "image/tiff",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "mp3"
+    ],
+    "mimeType": "audio/mpeg",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "m4a"
+    ],
+    "mimeType": "audio/mp4",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "wav"
+    ],
+    "mimeType": "audio/wav",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "flac"
+    ],
+    "mimeType": "audio/flac",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "ogg"
+    ],
+    "mimeType": "audio/ogg",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "opus"
+    ],
+    "mimeType": "audio/opus",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "aac"
+    ],
+    "mimeType": "audio/aac",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "aiff",
+      "aif"
+    ],
+    "mimeType": "audio/aiff",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "jxl"
+    ],
+    "mimeType": "image/jxl",
+    "name": "JPEG XL",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "heic"
+    ],
+    "mimeType": "image/heic",
+    "name": "HEIC Image",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "heif"
+    ],
+    "mimeType": "image/heif",
+    "name": "HEIF Image",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "pdf"
+    ],
+    "mimeType": "application/pdf",
+    "name": "PDF Document",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "docx"
+    ],
+    "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "name": "Word Document",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "pptx"
+    ],
+    "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "name": "PowerPoint Presentation",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "xlsx"
+    ],
+    "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "name": "Excel Spreadsheet",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "m4b"
+    ],
+    "mimeType": "audio/mp4",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "wma"
+    ],
+    "mimeType": "audio/x-ms-wma",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "oga"
+    ],
+    "mimeType": "audio/ogg",
+    "role": "Editor"
+  },
+  {
+    "ext": [
+      "mp2"
+    ],
+    "mimeType": "audio/mpeg",
+    "role": "Editor"
+  }
+]

@@ -58,7 +58,7 @@ pub fn open_filtered_paths(
             let mut dialog = rfd::AsyncFileDialog::new().set_title(&title);
             if files && !exts.is_empty() {
                 let ext_refs: Vec<&str> = exts.iter().map(String::as_str).collect();
-                dialog = dialog.add_filter("Supported files", &ext_refs);
+                dialog = dialog.add_filter(crate::i18n::t("nativeUi.supportedFiles"), &ext_refs);
             }
             let picked: Option<Vec<PathBuf>> = if directories && !files {
                 if multiple {

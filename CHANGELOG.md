@@ -12,6 +12,10 @@
 
 #### Audio and video
 
+- Video previews use hardware scaling when available and fall back to software scaling when needed. On Windows and Linux, compatible videos now use NV12 to reduce the amount of data transferred per frame. Preview scaling leaves export resolution unchanged.
+- Fixed stretched previews when switching between a still frame and playback in a resized window.
+- After compression, the player shows the finished video. **Compare** is available for images only.
+
 - The Quality slider now sets the same bitrate for audio files and audio extracted from video across the main window and background queue. Custom bitrate and target size take priority.
 - Turn on **Denoise Voice** in the Audio tab to reduce background noise in speech recordings. It runs offline, processes audio in mono at 16 kHz, and may suppress music and sound effects. Save it in a preset or set `settings.audio.denoiseVoice` in a video or audio contract. Progress includes decoding, noise removal and encoding. You can cancel during any of these stages.
 
@@ -31,7 +35,8 @@
 - Reopen a file from History with its saved settings, including individual files from a batch. New entries remember metadata edits, custom video thumbnails, subtitles and watermarks. Keep the original file and any linked assets available.
 - Turn off **Strip Metadata** to keep existing audio and video tags. Edit or remove individual fields, including creation time in UTC. Reverting a preset clears those edits.
 - Export a single file’s settings as JSON for the CLI or MCP, including video watermark timing and movement bounds. Saved presets and shared batch exports leave out per-file edits and asset paths.
-- Follow overall batch progress and see how many files were cancelled. After a single file gets smaller, click the savings summary to reveal the output. The preview header and file actions follow the selected output.
+- During batch compression, see the overall percentage and how many files are finished. Cancelled files have a separate count.
+- When a single file gets smaller, click the savings summary to see the output. The preview header, Media Info and folder button follow the selected file. Right-click the folder button to locate the original when available.
 - View more file details at once in the larger Media Info dialog. It adapts to smaller windows.
 - Read and update supported settings through the CLI and MCP. Background jobs from the Drop Zone, watched folders and CLI share the compression queue.
 - Choose a UI scale in Settings → General or leave it on Automatic to follow the platform default.
@@ -39,7 +44,7 @@
 #### Reliability and localization
 
 - History waits for you to save or discard unsaved results before opening another file. This includes batches and partially saved clips or PDF pages.
-- **Move original files to Trash** works across different output names, formats and folders. CompressO waits until all outputs are saved. Merged files keep their originals.
+- **Move original files to Trash** now applies even when the output name, format or folder changes. If you used the old replacement setting, CompressO asks you to confirm the broader behavior. Originals stay in place until all outputs are saved. Merged files keep their originals.
 - Cancelling a large image conversion to SVG stops tracing and removes temporary output without retrying the conversion.
 - When CompressO stays running in the background, reopen the main window to return to your active job or unsaved results.
 - Cache cleanup now protects open media, active jobs and unsaved outputs, including pages waiting for a save retry.
@@ -49,6 +54,7 @@
 #### Desktop changes
 
 - **Linux** — Added Fedora RPM and Arch Linux packages alongside DEB and AppImage. The Drop Zone is available on desktops with a compatible StatusNotifier tray host. Tray placement and click behavior depend on the desktop.
+- **macOS and Windows** — Added frosted backgrounds to floating controls and batch summaries. Dropdowns and popovers can extend beyond the window edge.
 - **Windows** — Integrated the window controls into the app and fixed console windows appearing during video playback and seeking.
 - **macOS** — Native application menus follow the selected language. Login and CLI launches can run without opening the main window.
 

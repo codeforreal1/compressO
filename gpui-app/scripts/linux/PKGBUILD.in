@@ -1,0 +1,25 @@
+pkgname=compresso-bin
+pkgver=@PKGVER@
+pkgrel=1
+pkgdesc='Offline media and document compressor'
+arch=('x86_64')
+url='https://github.com/codeforreal1/compressO'
+license=('AGPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'alsa-lib' 'dbus' 'freetype2' 'libxcb' 'libxkbcommon'
+         'libxkbcommon-x11' 'xcb-util' 'vulkan-icd-loader')
+optdepends=('xdg-desktop-portal: native file picker' 'xdg-utils: open files and folders')
+provides=("compresso=$pkgver")
+conflicts=('compresso')
+options=('!strip' '!debug')
+_release='@VERSION@'
+_archive="CompressO_${_release}_amd64.deb"
+source=("$url/releases/download/$_release/$_archive")
+noextract=("$_archive")
+sha256sums=('@SHA256@')
+
+package() {
+  # Only unpack the application files. Never run Debian maintainer scripts.
+  bsdtar -xOf "$srcdir/$_archive" 'data.tar.*' > "$srcdir/payload.tar"
+  bsdtar -xf "$srcdir/payload.tar" -C "$pkgdir"
+  echo arch > "$pkgdir/usr/lib/CompressO/package-format"
+}

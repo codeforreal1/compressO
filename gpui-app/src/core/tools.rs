@@ -5,7 +5,7 @@
 //! `compresso_djxl`, `compresso_heif-enc`, `compresso_heif-dec`) from:
 //! 1. Extracted tool bundle in `app_data_dir()/tools/`
 //! 2. Bundled `bin/` sibling of the running executable
-//! 3. Development repo sidecars in `src-tauri/bin/compresso_<name>-<target>`
+//! 3. Development repo sidecars in `bin/compresso_<name>-<target>`
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -115,37 +115,15 @@ pub(super) fn resolve_dev_tool(tool: BundledTool) -> Result<PathBuf, String> {
                     return Ok(rel);
                 }
             }
-            // Walk up to find repo `src-tauri/bin/` during `cargo run` / `target/debug/compresso`
-            let mut cursor = exe_dir.to_path_buf();
-            for _ in 0..5 {
-                let dev_sidecar = cursor.join("src-tauri").join("bin").join(&suffixed_name);
-                if dev_sidecar.is_file() {
-                    return Ok(dev_sidecar);
-                }
-                if !cursor.pop() {
-                    break;
-                }
-            }
         }
     }
 
-    // 3. CWD-relative and compile-time repo-relative dev sidecars (`src-tauri/bin/`)
-    for base in [
-        PathBuf::from("src-tauri").join("bin"),
-        PathBuf::from("..").join("src-tauri").join("bin"),
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("src-tauri")
-            .join("bin"),
-    ] {
-        let sidecar = base.join(&suffixed_name);
-        if sidecar.is_file() {
-            return Ok(sidecar);
-        }
+    let sidecar = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin").join(suffixed_name);
+    if sidecar.is_file() {
+        return Ok(sidecar);
     }
-
     Err(format!(
-        "Bundled tool `{plain_name}` not found in app bundle or src-tauri/bin"
+        "Bundled tool `{plain_name}` not found in app bundle or bin"
     ))
 }
 

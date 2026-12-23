@@ -17,7 +17,7 @@ fn main() {
     {
         #[cfg(windows)]
         {
-            println!("cargo:rerun-if-changed=../src-tauri/icons/icon.ico");
+            println!("cargo:rerun-if-changed=icons/icon.ico");
             println!("cargo:rerun-if-changed=windows.rc");
             embed_resource::compile("windows.rc", embed_resource::NONE)
                 .manifest_required()

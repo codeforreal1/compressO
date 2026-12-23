@@ -955,9 +955,9 @@ impl SettingsDialog {
                                                     && p.name.eq_ignore_ascii_case(&wanted_name)
                                             });
                                         if conflict {
-                                            s.import_contract_errors = vec![format!(
-                                                "A {mt} preset named \"{wanted_name}\" already exists."
-                                            )];
+                                            s.import_contract_errors = vec![
+                                                crate::i18n::t("presets.duplicateName").to_string(),
+                                            ];
                                             s.import_contract_warnings = warnings;
                                             cx.notify();
                                             return;

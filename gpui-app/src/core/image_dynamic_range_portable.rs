@@ -585,7 +585,7 @@ mod tests {
 
     #[test]
     fn gain_map_jpeg_keeps_its_sdr_rendition() {
-        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../src-tauri/tests/fixtures/image-hdr/gain-map.jpg");
+        let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/image-hdr/gain-map.jpg");
         let info = inspect(fixture).unwrap();
         assert_eq!(info.dynamic_range, DynamicRange::Hdr);
         assert!(info.has_gain_map && !info.supports_hdr_jpeg);

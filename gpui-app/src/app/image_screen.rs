@@ -1101,9 +1101,9 @@ impl CompressoApp {
                                     })
                                 }
                                 Some(_) => {
-                                    Err("Unexpected compression result type.".to_string())
+                                    Err(crate::i18n::t("compression.unexpectedResult").to_string())
                                 }
-                                None => Err("Compression produced no output.".to_string()),
+                                None => Err(crate::i18n::t("compression.noOutput").to_string()),
                             }
                         }
                         Err(e) => Err(e),
@@ -1112,7 +1112,7 @@ impl CompressoApp {
             });
             let res: Result<super::CompressionOutput, String> = rx_res
                 .await
-                .unwrap_or_else(|_| Err("Compression task ended unexpectedly".to_string()));
+                .unwrap_or_else(|_| Err(crate::i18n::t("compression.interrupted").to_string()));
             forwarder.abort();
 
             let _ = this.update(cx, |app, cx| {
@@ -2233,7 +2233,7 @@ impl CompressoApp {
 
         // Right panel (mirrors the video screen's Output Settings).
         let preset_options: Vec<SelectOption> = {
-            let mut opts = vec![SelectOption::new("standard", "Standard")];
+            let mut opts = vec![SelectOption::new("standard", crate::i18n::t("presets.standard"))];
             let store = &self.settings_state.read(cx).presets_store;
             for p in &store.presets {
                 if p.media_type == "image" {

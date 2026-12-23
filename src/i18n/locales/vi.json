@@ -25,7 +25,8 @@
     "valid": "Hợp đồng hợp lệ",
     "videoCodec": "Bộ mã hóa video",
     "watchList": "Liệt kê các thư mục theo dõi.",
-    "view": "Xem"
+    "view": "Xem",
+    "supportedFiles": "Tệp được hỗ trợ"
   },
   "toolPreparation": {
     "migrating": "Đang chuyển cài đặt và cấu hình đặt trước…",
@@ -282,8 +283,8 @@
         },
         "appliesTo": "Chỉ áp dụng cho cài đặt sẵn Tiêu chuẩn.",
         "allowLargeImages": {
-          "title": "Allow very large images",
-          "description": "Skip the high-memory confirmation when compressing images over 200 megapixels."
+          "title": "Cho phép ảnh rất lớn",
+          "description": "Bỏ qua bước xác nhận mức dùng bộ nhớ cao khi nén ảnh trên 200 megapixel."
         }
       },
       "clipboard": {
@@ -558,11 +559,11 @@
     "output": {
       "location": "Vị trí lưu",
       "followStandard": "Giống cài đặt sẵn Tiêu chuẩn",
-      "templatePlaceholder": "Inherit global template",
-      "template": "File name"
+      "templatePlaceholder": "Dùng mẫu chung",
+      "template": "Tên tệp"
     },
     "newFromContract": "Mới từ hợp đồng",
-    "duplicateName": "A preset with this name already exists.",
+    "duplicateName": "Đã có cài đặt sẵn mang tên này.",
     "updatePreset": "Cập nhật thiết lập sẵn",
     "deleted": "Đã xóa thiết lập sẵn"
   },
@@ -588,7 +589,7 @@
     "storedBusy": "Đã lưu tạm. Mở ứng dụng để nén các tệp này sau tệp phương tiện hiện tại.",
     "storedIdle": "Thả thêm tệp phương tiện hoặc mở ứng dụng để bắt đầu nén.",
     "needsSaveLocation": "Hãy chọn vị trí lưu trong Cài đặt, ở <setting>Đầu ra</setting> hoặc trong một cài đặt sẵn của vùng thả, để phương tiện đã nén được lưu mà không cần hỏi.",
-    "itemsReady_one": "{{count}} item ready",
+    "itemsReady_one": "{{count}} mục đã sẵn sàng",
     "startCompression": "Bắt đầu nén"
   },
   "queue": {
@@ -608,10 +609,10 @@
       "paused_other": "Đã tạm dừng, {{count}} đang chờ",
       "compressing": "Đang nén {{position}}/{{total}}",
       "waiting_other": "{{count}} đang chờ",
-      "cancelled_one": "{{count}} cancelled",
-      "failed_one": "{{count}} could not be compressed",
-      "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting",
+      "cancelled_one": "Đã hủy {{count}}",
+      "failed_one": "{{count}} không thể nén",
+      "paused_one": "Đã tạm dừng, {{count}} đang chờ",
+      "waiting_one": "{{count}} đang chờ",
       "cancelled": "{{count}} đã hủy",
       "failed": "{{count}} thất bại",
       "paused": "Đã tạm dừng ({{count}})",
@@ -643,7 +644,7 @@
     "fromWatchedFolder": "Từ thư mục theo dõi {{name}}",
     "compressAgain": "Nén lại",
     "compressNameAgain": "Nén lại {{name}}",
-    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed_one": "Đã nén {{count}} tệp",
     "filesCompressed": "Đã nén {{count}}",
     "retryUnprocessed": "Thử lại các mục chưa xử lý"
   },
@@ -656,7 +657,149 @@
     "untitled": "Phụ đề {{number}}",
     "language": "Ngôn ngữ",
     "add": "Thêm phụ đề",
-    "unsupported": "{{container}} không hỗ trợ phụ đề rời"
+    "unsupported": "{{container}} không hỗ trợ phụ đề rời",
+    "languages": {
+      "afr": "Tiếng Afrikaans",
+      "sqi": "Tiếng Albania",
+      "amh": "Tiếng Amharic",
+      "ara": "Tiếng Ả Rập",
+      "hye": "Tiếng Armenia",
+      "asm": "Tiếng Assam",
+      "aze": "Tiếng Azerbaijan",
+      "bam": "Tiếng Bambara",
+      "ben": "Tiếng Bangla",
+      "bul": "Tiếng Bulgaria",
+      "bur": "Tiếng Miến Điện",
+      "cat": "Tiếng Catalan",
+      "ceb": "Tiếng Cebuano",
+      "ces": "Tiếng Séc",
+      "chi": "Tiếng Trung",
+      "zul": "Tiếng Zulu",
+      "yor": "Tiếng Yoruba",
+      "xho": "Tiếng Xhosa",
+      "wol": "Tiếng Wolof",
+      "wel": "Tiếng Wales",
+      "uzb": "Tiếng Uzbek",
+      "ukr": "Tiếng Ukraina",
+      "tur": "Tiếng Thổ Nhĩ Kỳ",
+      "tmh": "Tiếng Tamashek",
+      "tgl": "Tiếng Philippines",
+      "taj": "Tiếng Tajik",
+      "tam": "Tiếng Tamil",
+      "tel": "Tiếng Telugu",
+      "tha": "Tiếng Thái",
+      "tir": "Tiếng Tigrinya",
+      "ton": "Tiếng Tonga",
+      "tsn": "Tiếng Tswana",
+      "tso": "Tiếng Tsonga",
+      "tuk": "Tiếng Turkmen",
+      "twi": "Tiếng Akan",
+      "sag": "Tiếng Sango",
+      "san": "Tiếng Phạn",
+      "sin": "Tiếng Sinhala",
+      "slk": "Tiếng Slovak",
+      "slv": "Tiếng Slovenia",
+      "sme": "Tiếng Sami Miền Bắc",
+      "smo": "Tiếng Samoa",
+      "sna": "Tiếng Shona",
+      "snd": "Tiếng Sindhi",
+      "som": "Tiếng Somali",
+      "sot": "Tiếng Sotho Miền Nam",
+      "spa": "Tiếng Tây Ban Nha",
+      "srp": "Tiếng Serbia",
+      "swa": "Tiếng Swahili",
+      "swe": "Tiếng Thụy Điển",
+      "rus": "Tiếng Nga",
+      "ron": "Tiếng Romania",
+      "run": "Tiếng Rundi",
+      "que": "Tiếng Quechua",
+      "pus": "Tiếng Pashto",
+      "pan": "Tiếng Punjab",
+      "pol": "Tiếng Ba Lan",
+      "por": "Tiếng Bồ Đào Nha",
+      "pra": "Tiếng Prakrit",
+      "pes": "Tiếng Ba Tư",
+      "oci": "Tiếng Occitan",
+      "ori": "Tiếng Odia",
+      "nya": "Tiếng Nyanja",
+      "nep": "Tiếng Nepal",
+      "nld": "Tiếng Hà Lan",
+      "nor": "Tiếng Na Uy",
+      "nno": "Tiếng Na Uy (Nynorsk)",
+      "mar": "Tiếng Marathi",
+      "mkd": "Tiếng Macedonia",
+      "mal": "Tiếng Malayalam",
+      "mon": "Tiếng Mông Cổ",
+      "mlt": "Tiếng Malta",
+      "msa": "Tiếng Mã Lai",
+      "lao": "Tiếng Lào",
+      "lat": "Tiếng La-tinh",
+      "lav": "Tiếng Latvia",
+      "lin": "Tiếng Lingala",
+      "lit": "Tiếng Litva",
+      "lub": "Tiếng Luba-Katanga",
+      "lug": "Tiếng Ganda",
+      "kur": "Tiếng Kurd",
+      "kan": "Tiếng Kannada",
+      "kor": "Tiếng Hàn",
+      "kau": "Tiếng Kanuri",
+      "kaz": "Tiếng Kazakh",
+      "khm": "Tiếng Khmer",
+      "kik": "Tiếng Kikuyu",
+      "kin": "Tiếng Kinyarwanda",
+      "kir": "Tiếng Kyrgyz",
+      "kom": "Tiếng Komi",
+      "kon": "Tiếng Kongo",
+      "jpn": "Tiếng Nhật",
+      "jav": "Tiếng Java",
+      "ibo": "Tiếng Igbo",
+      "ido": "Tiếng Ido",
+      "ind": "Tiếng Indonesia",
+      "ina": "Tiếng Khoa Học Quốc Tế",
+      "ile": "Tiếng Interlingue",
+      "iku": "Tiếng Inuktitut",
+      "ipk": "Tiếng Inupiaq",
+      "gle": "Tiếng Ireland",
+      "ita": "Tiếng Italy",
+      "jpr": "Tiếng Judeo-Ba Tư",
+      "geo": "Tiếng Georgia",
+      "deu": "Tiếng Đức",
+      "grn": "Tiếng Guarani",
+      "guj": "Tiếng Gujarati",
+      "gla": "Tiếng Gael Scotland",
+      "fra": "Tiếng Pháp",
+      "fin": "Tiếng Phần Lan",
+      "fao": "Tiếng Faroe",
+      "fas": "Tiếng Ba Tư (Farsi)",
+      "fij": "Tiếng Fiji",
+      "est": "Tiếng Estonia",
+      "eus": "Tiếng Basque",
+      "ewe": "Tiếng Ewe",
+      "dzo": "Tiếng Dzongkha",
+      "eng": "Tiếng Anh",
+      "ell": "Tiếng Hy Lạp",
+      "dan": "Tiếng Đan Mạch",
+      "dak": "Tiếng Dakota",
+      "cze": "Tiếng Séc",
+      "crh": "Tiếng Thổ Nhĩ Kỳ Crimean",
+      "hrv": "Tiếng Croatia",
+      "hun": "Tiếng Hungary",
+      "hat": "Tiếng Haiti",
+      "hau": "Tiếng Hausa",
+      "heb": "Tiếng Do Thái",
+      "her": "Tiếng Herero",
+      "hin": "Tiếng Hindi",
+      "hmo": "Tiếng Hiri Motu",
+      "hil": "Tiếng Hiligaynon",
+      "isl": "Tiếng Iceland",
+      "iii": "Tiếng Di Tứ Xuyên",
+      "kal": "Tiếng Kalaallisut",
+      "kas": "Tiếng Kashmir",
+      "kua": "Tiếng Kuanyama",
+      "lim": "Tiếng Limburg",
+      "ltz": "Tiếng Luxembourg",
+      "luo": "Tiếng Luo"
+    }
   },
   "mediaInfo": {
     "videoInformation": "Thông tin video",
@@ -901,8 +1044,8 @@
     "unusableIn_other": "Không thể dùng {{codec}} trong tệp {{containers}}, nên {{count}} video giữ codec mặc định.",
     "videoCount_other": "{{usable}}/{{count}} video",
     "partial": "Chỉ {{videos}} có thể dùng {{codec}}. Các video khác giữ codec mặc định.",
-    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
-    "videoCount_one": "{{usable}} of {{count}} video"
+    "unusableIn_one": "Không thể dùng {{codec}} trong tệp {{containers}}, nên {{count}} video giữ codec mặc định.",
+    "videoCount_one": "{{usable}}/{{count}} video"
   },
   "metadata": {
     "invalidTime": "Kiểm tra ngày giờ. MP4, MOV và M4A yêu cầu thời gian sau 00:00 UTC ngày 01/01/1970.",
@@ -973,7 +1116,7 @@
     "invalidFiles": "Tệp hoặc thư mục không hợp lệ",
     "accessDenied_other": "CompressO không được phép mở {{count}} tệp. Hãy cho phép truy cập thư mục của tệp trong cài đặt hệ thống, rồi thêm lại.",
     "openSettings": "Mở cài đặt",
-    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
+    "accessDenied_one": "CompressO không được phép mở {{count}} tệp. Hãy cho phép truy cập thư mục của tệp trong cài đặt hệ thống, rồi thêm lại."
   },
   "save": {
     "partiallySaved_other": "Đã lưu {{saved}}/{{count}} tệp. Không thể lưu {{failed}} tệp. Hãy dùng “Lưu tệp” để chọn vị trí khác.",
@@ -987,8 +1130,8 @@
     "saved": "Đã lưu",
     "saveMedia": "Lưu tệp",
     "saveThisFile": "Lưu tệp này",
-    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
-    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
+    "partiallySaved_one": "Đã lưu {{saved}}/{{count}} tệp. Không thể lưu {{failed}} tệp. Hãy dùng “Lưu tệp” để chọn vị trí khác.",
+    "largerSkipped_one": "{{count}} đầu ra lớn hơn tệp gốc nên không được tự động lưu. Hãy dùng “Lưu” nếu bạn vẫn muốn giữ lại."
   },
   "home": {
     "dragAndDrop": "Kéo và thả",
@@ -1011,14 +1154,17 @@
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Chuyển tệp gốc vào thùng rác</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "Các tệp gốc đã bị thay thế nên bạn không thể thay đổi cài đặt nữa.",
     "retryingOnCpu": "Đang thử lại bằng CPU (lượt {{pass}})…",
-    "retryingTargetSize": "Đang điều chỉnh theo kích thước mục tiêu (lượt {{pass}})…"
+    "retryingTargetSize": "Đang điều chỉnh theo kích thước mục tiêu (lượt {{pass}})…",
+    "noOutput": "Quá trình nén không tạo được tệp nào.",
+    "unexpectedResult": "Kết quả nén không như mong đợi.",
+    "interrupted": "Quá trình nén dừng đột ngột."
   },
   "exit": {
     "title": "Thoát",
     "notSaved": "Tệp chưa được lưu",
     "discardConfirm_other": "Tệp đã nén chưa được lưu. Bạn có chắc chắn muốn bỏ không?",
     "goBack": "Quay lại",
-    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
+    "discardConfirm_one": "Tệp đã nén chưa được lưu. Bạn có chắc chắn muốn bỏ không?"
   },
   "mediaConfig": {
     "filter": "Bộ lọc tệp phương tiện",
@@ -1119,7 +1265,7 @@
     "volumeLabel": "Âm lượng:",
     "volume": "Âm lượng",
     "mute": "Tắt tiếng",
-    "channelCount_one": "{{count}} channel"
+    "channelCount_one": "{{count}} kênh"
   },
   "fps": {
     "label": "Khung hình mỗi giây:"
@@ -1346,7 +1492,7 @@
       "split": "Tách",
       "splitPages": "Tách thành các PDF riêng",
       "splitDisabledByMerge": "Gộp các PDF đang bật, nên PDF này được gộp nguyên vẹn. Tách bị tắt.",
-      "modified": "Page selection modified"
+      "modified": "Đã thay đổi lựa chọn trang"
     },
     "mergePdfs": {
       "label": "Gộp các PDF"
@@ -1371,7 +1517,18 @@
     "pageOf": "{{current}} / {{total}}",
     "zoomIn": "Phóng to",
     "zoomOut": "Thu nhỏ",
-    "resetZoom": "Đặt lại thu phóng"
+    "resetZoom": "Đặt lại thu phóng",
+    "goTo": "Đi đến trang",
+    "contents": "Mục lục",
+    "fitWidth": "Vừa chiều rộng",
+    "fitPage": "Vừa trang",
+    "highlight": "Tô sáng văn bản",
+    "highlightArea": "Tô sáng vùng",
+    "find": "Tìm",
+    "noResults": "Không có kết quả",
+    "previousMatch": "Kết quả trước",
+    "nextMatch": "Kết quả tiếp theo",
+    "scrollTop": "Cuộn lên đầu"
   },
   "watermark": {
     "title": "Hình mờ",
@@ -1425,12 +1582,12 @@
     "noAudioTrack": "Không có bản âm thanh"
   },
   "largeImageWarning": {
-    "titleSingle": "Very large image detected",
-    "titleBatch": "Very large images detected",
-    "descriptionSingle": "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
-    "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
-    "allowAlways": "Allow very large images (don't ask again)",
-    "continue": "Continue anyway"
+    "titleSingle": "Phát hiện ảnh rất lớn",
+    "titleBatch": "Phát hiện nhiều ảnh rất lớn",
+    "descriptionSingle": "Ảnh này có kích thước {{dims}} ({{mp}}). Nén ảnh trên 200 MP có thể dùng rất nhiều bộ nhớ và khiến thiết bị chạy chậm hoặc bị treo.",
+    "descriptionBatch": "Có {{count}} ảnh trên 200 MP trong nhóm này. Ảnh lớn nhất có kích thước {{dims}} ({{mp}}). Nén các ảnh này có thể dùng rất nhiều bộ nhớ và khiến thiết bị chạy chậm hoặc bị treo.",
+    "allowAlways": "Cho phép ảnh rất lớn (không hỏi lại)",
+    "continue": "Vẫn tiếp tục"
   },
   "menu": {
     "addMedia": "Thêm nội dung…",

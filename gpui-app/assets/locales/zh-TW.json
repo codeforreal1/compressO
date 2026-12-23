@@ -1,0 +1,1598 @@
+{
+  "nativeUi": {
+    "compressionProgress": {
+      "title": "壓縮進度",
+      "single": "單一",
+      "batch": "批次",
+      "solid": "純色",
+      "blur": "背景模糊"
+    },
+    "audioCodec": "音訊編碼器",
+    "cacheEmpty": "快取已是空的",
+    "cacheFreed": "已清除快取（釋放 {{size}}）",
+    "copyStream": "複製而不重新編碼",
+    "duplicated": "已複製預設",
+    "folderAdded": "已新增監看資料夾",
+    "folderPreset": "使用圖片預設壓縮資料夾。",
+    "folderRemoved": "已取消監看資料夾",
+    "folderUpdated": "已更新輸出資料夾",
+    "historyCleared": "已清除歷史紀錄",
+    "infoFailed": "無法載入媒體詳細資料",
+    "no": "否",
+    "noVideo": "找不到影片串流",
+    "pick": "選取要壓縮的檔案",
+    "standardDefault": "預設值已恢復為標準",
+    "valid": "合約有效",
+    "videoCodec": "影片編碼器",
+    "watchList": "列出監看資料夾。",
+    "view": "檢視",
+    "supportedFiles": "支援的檔案"
+  },
+  "toolPreparation": {
+    "migrating": "正在移轉設定與預設集…",
+    "migrationFailed": "無法移轉設定與預設集。請查看記錄以了解詳情。",
+    "title": "正在準備 CompressO",
+    "checking": "正在檢查壓縮工具…",
+    "verifying": "正在驗證壓縮工具…",
+    "extracting": "正在解壓縮壓縮工具…",
+    "validating": "正在確認壓縮工具可用…",
+    "failed": "無法準備壓縮工具。請查看記錄以瞭解詳情。",
+    "statusUnavailable": "無法檢查工具狀態。請再試一次。",
+    "retry": "重試",
+    "exit": "結束",
+    "showLogs": "顯示記錄",
+    "logOpenFailed": "無法開啟記錄檔。",
+    "onlyOnce": "此操作只會進行一次。"
+  },
+  "settings": {
+    "general": {
+      "startup": {
+        "title": "啟動",
+        "changeFailed": "無法變更此設定。",
+        "openAtLogin": {
+          "title": "登入時開啟",
+          "description": "登入電腦時自動開啟 CompressO。"
+        },
+        "needsApproval": {
+          "title": "已在系統設定中關閉",
+          "description": "CompressO 未獲准在登入時開啟。請在「系統設定」的「一般」>「登入項目」中允許。",
+          "button": "打開登入項目"
+        },
+        "openInTrayOnly": {
+          "title_macos": "僅在選單列中開啟",
+          "title_windows": "僅在系統匣中開啟",
+          "description_macos": "登入時開啟不顯示主視窗。仍可透過選單列壓縮媒體。",
+          "description_windows": "登入時開啟不顯示主視窗。仍可透過系統匣壓縮媒體。",
+          "needsTrayIcon_macos": "請開啟「<setting>顯示選單列圖示</setting>」以使用此功能，因為 App 是從那裡開啟的。",
+          "needsTrayIcon_windows": "請開啟「<setting>顯示系統匣圖示</setting>」以使用此功能，因為 App 是從那裡開啟的。"
+        }
+      },
+      "appearance": {
+        "title": "外觀",
+        "language": {
+          "title": "語言",
+          "description": "App 的語言。"
+        },
+        "uiScale": {
+          "title": "介面縮放",
+          "description": "調整文字和控制項的大小。",
+          "automatic": "自動"
+        },
+        "theme": {
+          "title": "主題",
+          "description": "跟隨系統，或一律使用淺色或深色。"
+        },
+        "accentColor": {
+          "title": "強調色",
+          "description": "用於按鈕、醒目標示和進度的顏色。"
+        },
+        "tintedWindow": {
+          "title": "著色視窗",
+          "description": "讓桌面透過視窗背景柔和地顯現。"
+        },
+        "tintOpacity": {
+          "title": "著色不透明度",
+          "description": "桌面透出的程度。數值越低，透出越多。"
+        }
+      },
+      "tray": {
+        "title_macos": "選單列",
+        "title_windows": "系統匣",
+        "showIcon": {
+          "title_macos": "顯示選單列圖示",
+          "title_windows": "顯示系統匣圖示",
+          "description_macos": "在選單列中顯示 CompressO 圖示、壓縮進度和拖放區。",
+          "description_linux": "在支援的桌面環境中，於系統匣顯示拖放區，並在關閉主視窗後讓 CompressO 繼續執行。",
+          "description_windows": "在系統匣中顯示 CompressO 圖示、壓縮進度和拖放區。",
+          "locked": "拖放區中的媒體正在壓縮。完成或停止後才能關閉此項。"
+        }
+      },
+      "preview": {
+        "title": "預覽",
+        "videoPreviews": {
+          "title": "影片預覽",
+          "description": "在 App 內播放影片。部分 Linux 系統無法順暢播放影片，因此預設改為顯示靜態影像。變更將在重新啟動後生效。"
+        },
+        "restart": "重新啟動"
+      },
+      "performance": {
+        "title": "效能",
+        "hardwareAcceleration": {
+          "title": "使用硬體加速",
+          "description": "使用硬體加速更快速地壓縮影片（檔案可能稍大）",
+          "unavailable": "此電腦不支援硬體加速。"
+        },
+        "retryTargetSizeOnCpu": {
+          "title": "不使用加速來達到目標大小",
+          "description": "僅適用於「依目標大小」。影片未達到目標大小時，將不使用硬體加速重新壓縮，速度較慢但更接近目標大小。"
+        },
+        "cpuThreadLimit": {
+          "title": "CPU 核心上限",
+          "description": "限制 FFmpeg 在 CPU 上編碼時使用的 CPU 核心數。預設使用所有核心。",
+          "all": "全部",
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
+        }
+      },
+      "sleep": {
+        "title": "睡眠",
+        "preventSleep": {
+          "title": "壓縮時防止睡眠",
+          "description": "在壓縮完成前讓電腦保持喚醒。螢幕仍可能關閉。闔上螢幕仍會讓電腦進入睡眠。"
+        },
+        "keepScreenOn": {
+          "title": "保持螢幕開啟",
+          "description": "壓縮時同時防止螢幕關閉。"
+        }
+      },
+      "sound": {
+        "audioWaveforms": {
+          "title": "音訊波形",
+          "description": "顯示動態音訊預覽，以及音訊和影片時間軸上的波形。"
+        },
+        "title": "聲音",
+        "completionSound": {
+          "title": "完成提示音",
+          "description": "壓縮完成時播放提示音。"
+        }
+      },
+      "troubleshooting": {
+        "title": "疑難排解",
+        "logFiles": {
+          "title": "記錄檔",
+          "description": "App 操作的紀錄，有助於找出問題原因。回報問題時請附上記錄檔。其中包含您壓縮過的檔案名稱。",
+          "button": "顯示記錄檔",
+          "failed": "無法顯示記錄檔。"
+        }
+      }
+    },
+    "presets": {
+      "copyName": "{{name}} 副本",
+      "isDefault_video": "新影片的預設值。選擇以改用「標準」預設。",
+      "isDefault_image": "新影像的預設值。選擇以改用「標準」預設。",
+      "isDefault_audio": "新音訊檔案的預設值。選擇以改用「標準」預設。",
+      "setDefault_video": "設為新影片的預設值",
+      "setDefault_image": "設為新影像的預設值",
+      "setDefault_audio": "設為新音訊檔案的預設值",
+      "name": "預設名稱",
+      "moveUp": "上移",
+      "moveDown": "下移",
+      "duplicate": "複製",
+      "delete": "刪除預設",
+      "empty_video": "尚無影片預設。調整某部影片的設定，然後選擇「預設」選單旁的加號按鈕，即可儲存為預設。",
+      "empty_image": "尚無影像預設。調整某張影像的設定，然後選擇「預設」選單旁的加號按鈕，即可儲存為預設。",
+      "empty_audio": "尚無音訊預設。調整某個音訊檔案的設定，然後選擇「預設」選單旁的加號按鈕，即可儲存為預設。",
+      "mediaType": "媒體類型",
+      "standardOutput": "其儲存位置和檔案命名方式在「<setting>輸出</setting>」中設定。",
+      "cannotDeleteStandard": "無法刪除標準預設。",
+      "newFromContract": "從契約新增",
+      "isDefault_document": "新文件的預設設定。選擇後改用標準預設。",
+      "setDefault_document": "設為新文件的預設設定",
+      "empty_document": "還沒有文件預設。調整文件的設定後，點擊「預設」選單旁的加號按鈕，即可將其儲存為預設。"
+    },
+    "dropZone": {
+      "turnOnTrayIcon_macos": "拖放區位於選單列中。請先在「一般」中開啟「<setting>顯示選單列圖示</setting>」。",
+      "turnOnTrayIcon_windows": "拖放區位於系統匣中。請先在「一般」中開啟「<setting>顯示系統匣圖示</setting>」。",
+      "compression": {
+        "title": "壓縮",
+        "autoCompress": {
+          "title": "自動壓縮",
+          "description": "媒體加入投放區後立即逐一壓縮，並儲存到其預設的儲存位置。",
+          "needsSaveLocation": "請在「<setting>輸出</setting>」或投放區的預設中選擇「每次詢問」以外的儲存位置，以便無需詢問即可儲存壓縮後的媒體。"
+        }
+      },
+      "preset": {
+        "title_video": "影片預設",
+        "title_image": "影像預設",
+        "title_audio": "音訊預設",
+        "description_video": "用於影片的設定。",
+        "description_image": "用於影像的設定。",
+        "description_audio": "用於音訊檔案的設定。",
+        "title_document": "文件預設",
+        "description_document": "用於文件的設定。"
+      },
+      "clipboard": {
+        "title": "剪貼簿",
+        "watch": {
+          "title": "監看剪貼簿",
+          "description_macos": "將您拷貝的媒體（例如檔案或瀏覽器中的影像）加入選單列中的拖放區。",
+          "description_windows": "將您複製的媒體（例如檔案或瀏覽器中的影像）加入系統匣中的拖放區。"
+        }
+      },
+      "watchedFolders": {
+        "add": {
+          "title": "監看資料夾",
+          "description": "加入這些資料夾的新媒體（例如螢幕錄影或下載內容）會被自動壓縮。",
+          "button": "新增資料夾",
+          "dialogTitle": "選擇要監看的資料夾。",
+          "alreadyWatched": "此資料夾已在監看中。",
+          "description_linux": "在 CompressO 開啟時，加入這些資料夾的新媒體（例如螢幕錄影或下載內容）會被自動壓縮。"
+        },
+        "watch": "監看 {{name}}",
+        "missing": "資料夾不存在，目前未受監控。",
+        "needsSaveLocation": "請在「<setting>輸出</setting>」或其某個預設中選擇「每次詢問」以外的儲存位置，以便無需詢問即可儲存其媒體。目前未監看此資料夾。",
+        "presetAsks": "儲存位置為「每次詢問」。請在「<setting>輸出</setting>」或此預設中選擇其他位置，以便監看此資料夾。",
+        "stillMissing": "資料夾尚不存在。請先重新建立，再開啟監控。",
+        "checkFailed": "無法檢查此資料夾是否存在。請再試一次。",
+        "remove": "停止監看",
+        "preset_video": "影片",
+        "preset_image": "圖片",
+        "preset_audio": "音訊",
+        "preset_document": "文件"
+      }
+    },
+    "output": {
+      "saving": {
+        "title": "儲存",
+        "location": {
+          "option_ask": "每次詢問",
+          "option_fixedFolder": "固定資料夾",
+          "option_sameFolder": "與原始檔案相同的資料夾",
+          "title": "儲存位置",
+          "description_ask": "每次壓縮後選擇儲存位置。",
+          "description_fixedFolder": "每次壓縮後自動儲存到所選資料夾。",
+          "description_sameFolder": "自動儲存在原始檔案旁邊的同一資料夾中。"
+        },
+        "folder": {
+          "none": "未選擇資料夾",
+          "change": "變更",
+          "dialogTitle": "選擇用來儲存壓縮媒體的資料夾。",
+          "title": "資料夾"
+        },
+        "preserveFolders": {
+          "title": "保留資料夾結構",
+          "description": "儲存時保留原始資料夾結構。"
+        },
+        "skipLarger": {
+          "title": "略過較大的輸出",
+          "description": "壓縮後的媒體比原始檔案大時不儲存。"
+        },
+        "replaceOriginal": {
+          "title": "將原始檔案移至垃圾桶",
+          "description": "儲存所有輸出後，即使名稱、格式或資料夾變更，也會將原始檔案移至垃圾桶。合併檔案時會保留原始檔案。",
+          "description_windows": "儲存所有輸出後，即使名稱、格式或資料夾變更，也會將原始檔案移至資源回收筒。合併檔案時會保留原始檔案。",
+          "confirm": "此設定現在適用於所有輸出資料夾和檔名。是否啟用？",
+          "trashed": "原始檔案已移至垃圾桶。",
+          "failed": "無法將原始檔案移至垃圾桶。請檢查檔案。"
+        },
+        "prefix": {
+          "title": "檔案命名",
+          "placeholder": "保留原始檔名",
+          "description": "使用 {name}、{date}、{time} 或 {preset} 等預留位置的儲存檔名範本。留空則保留原始檔名。",
+          "preview": "範例：{{example}}"
+        },
+        "appliesTo": "這些設定僅適用於標準預設。",
+        "allowLargeImages": {
+          "title": "允許超大圖片",
+          "description": "壓縮超過 2 億像素的圖片時略過高記憶體確認提示。"
+        }
+      },
+      "clipboard": {
+        "title": "剪貼簿",
+        "copyOutput": {
+          "title": "將輸出複製到剪貼簿",
+          "description": "每次壓縮後將壓縮後的媒體複製到剪貼簿，以便立即貼上。"
+        },
+        "includeBatch": {
+          "title": "包含批次輸出",
+          "description": "同時壓縮多個檔案時也複製這些檔案。"
+        }
+      },
+      "storage": {
+        "title": "儲存空間",
+        "clearCache": {
+          "title": "清除快取",
+          "confirm": "立即清除",
+          "description": "刪除暫存檔案以釋放空間。已儲存的檔案不受影響。",
+          "mediaOpen": "請先關閉正在處理的媒體，因為它正在使用快取。",
+          "cleared": "已清除所有快取。",
+          "failed": "清除快取時發生問題。"
+        }
+      },
+      "savedFiles": {
+        "title": "已儲存的檔案"
+      }
+    },
+    "open": "打開設定",
+    "search": {
+      "label": "搜尋設定",
+      "results": "搜尋結果",
+      "noResults": "找不到設定。"
+    },
+    "groups": {
+      "settings": "設定",
+      "app": "CompressO"
+    },
+    "pages": {
+      "general": "一般",
+      "output": "輸出",
+      "presets": "預設",
+      "dropZone": "拖放區",
+      "about": "關於",
+      "credits": "致謝",
+      "watchedFolders": "監看資料夾",
+      "history": "歷史記錄",
+      "commandLine": "CLI 與 AI 智慧代理"
+    },
+    "about": {
+      "updateAvailable": "有可用的更新",
+      "tagline": "將任何影像或影片壓縮到極小的大小。",
+      "version": "版本 {{version}}",
+      "newVersion": "版本 {{version}} 現已推出。更新後請重新啟動 App 以使用新版本。",
+      "upToDate": "您使用的是最新版本。",
+      "checkDescription": "檢查是否有較新版本的 CompressO。",
+      "updateNow": "立即更新",
+      "checkForUpdates": "檢查更新",
+      "website": {
+        "title": "網站",
+        "description": "下載、功能和說明文件。"
+      },
+      "openSource": {
+        "title": "免費且開放原始碼",
+        "license": "採用 AGPL-3.0 授權"
+      },
+      "madeBy": "由 <link>Code For Real⚡</link> 公開開發，用心 <heart></heart> 打造",
+      "releaseNotes": "版本說明",
+      "releaseNotesOnline": {
+        "title": "查看 {{version}} 版的新功能",
+        "description": "無法在此載入版本資訊。",
+        "view": "線上查看"
+      },
+      "changelog": {
+        "title": "更新紀錄",
+        "description": "CompressO 每個版本的新功能。",
+        "view": "查看更新紀錄"
+      },
+      "inPublicBy": "由 Code For Real ⚡ 公開開發",
+      "madeWith": "使用以下工具製作"
+    },
+    "credits": {
+      "tools": {
+        "title": "開放原始碼工具",
+        "description": "若沒有這些出色的開放原始碼工具和函式庫，就不會有 CompressO。"
+      },
+      "license": "採用 {{license}} 授權",
+      "notices": {
+        "title": "第三方聲明",
+        "description": "完整的第三方聲明和授權條款。",
+        "view": "檢視"
+      }
+    },
+    "watchedFolders": {
+      "folders": "資料夾",
+      "openFailed": "無法開啟該資料夾。它可能已被移動或刪除。"
+    },
+    "history": {
+      "clear": "清除歷史記錄",
+      "clearConfirm": "清除所有記錄",
+      "clearFailed": "無法清除歷史記錄。",
+      "search": "依名稱、資料夾或預設搜尋",
+      "empty": "壓縮過的媒體將列在這裡。",
+      "noResults": "沒有與搜尋相符的壓縮記錄。",
+      "source_main": "主視窗",
+      "source_dropZone": "投放區",
+      "source_watchedFolder": "監看的資料夾 {{name}}",
+      "source_commandLine": "CLI",
+      "original": "原始檔案",
+      "output": "輸出檔案",
+      "missing": "此檔案已被移動或刪除。",
+      "missingOriginal": "原始檔案已被移動或刪除。",
+      "notSaved": "此輸出未儲存。",
+      "fileCount": "檔案：{{count}}",
+      "pageOutputs_one": "{{count}} 頁",
+      "pageOutputs_other": "{{count}} 頁",
+      "showFiles": "顯示 {{name}} 中的檔案",
+      "hideFiles": "隱藏 {{name}} 中的檔案",
+      "stats": {
+        "saved": "節省的空間",
+        "files": "已壓縮的檔案",
+        "original": "原始大小",
+        "output": "壓縮後大小",
+        "reduction": "平均縮減"
+      },
+      "reopen": "重新開啟",
+      "reopenWithSettings": "使用相同設定開啟",
+      "reopened": "已使用儲存的壓縮設定開啟。",
+      "cannotReopenWhileCompressing": "從歷史記錄重新開啟前，請先等待目前壓縮完成。",
+      "cannotReopenUnsaved": "從歷史記錄重新開啟前，請先儲存或捨棄目前已壓縮的媒體。"
+    },
+    "commandLine": {
+      "terminal": {
+        "title": "終端機",
+        "command": {
+          "title": "終端機指令",
+          "description_macos": "在終端機中使用 compresso 指令壓縮媒體，並採用您的預設與輸出設定。安裝時需要輸入您的密碼。",
+          "description_windows": "在終端機中使用 compresso 指令壓縮媒體，並採用您的預設與輸出設定。",
+          "description_linux": "在終端機中使用 compresso 指令壓縮媒體，並採用您的預設與輸出設定。",
+          "status_installed": "已安裝。請開啟新的終端機視窗以使用此指令。",
+          "status_notInstalled": "尚未安裝。",
+          "status_broken": "此指令指向已被移動或移除的 CompressO。請重新安裝。",
+          "status_unavailable": "此版本的 CompressO 不包含此指令。",
+          "install": "安裝",
+          "remove": "移除",
+          "installFailed": "無法安裝此指令。",
+          "removeFailed": "無法移除此指令。"
+        },
+        "usage": {
+          "title": "用法",
+          "description": "在指令後加入檔案或資料夾。若未選擇預設，媒體會以設為預設值的預設壓縮。若要查看所有選項，請執行 compresso --help。"
+        },
+        "examples": {
+          "title": "查看範例",
+          "one": "以該媒體類型的預設值預設壓縮一個檔案，並儲存到該預設的儲存位置。",
+          "several": "一次壓縮多個檔案與資料夾。資料夾的讀取方式與拖放到 App 上時相同。",
+          "preset": "依名稱為影片使用預設。包含空格的名稱請放在引號中。",
+          "presets": "為每種媒體類型選擇一個預設。未選擇的類型會使用其預設值預設。",
+          "singlePreset": "對於單一檔案，無論其媒體類型為何，都可以用 --preset= 選擇預設。",
+          "outputFolder": "儲存到此資料夾，而不是預設的儲存位置。預設每次詢問儲存位置時必須使用。",
+          "outputFile": "以此名稱儲存單一檔案。使用不同的副檔名會將其轉換為該格式。",
+          "audioOnly": "僅保留影片的聲音，儲存為音訊檔案。",
+          "flatten": "將所有檔案直接儲存到該資料夾，不保留其中的子資料夾。",
+          "template": "僅對此指令，使用範本（支援 {name}、{date}、{time} 和 {preset}）為儲存的檔案命名。",
+          "prefix": "僅對此指令，在儲存的檔案名稱開頭加入文字。",
+          "skipLarger": "不儲存比原始檔案更大的輸出。",
+          "replace": "輸出與原始檔案名稱和格式相同時取代原始檔案。原始檔案會移到垃圾桶。",
+          "replaceWindows": "輸出與原始檔案名稱和格式相同時取代原始檔案。原始檔案會移到資源回收筒。",
+          "hardware": "僅對此指令，使用硬體加速更快地壓縮影片。",
+          "targetSize": "使用硬體加速時，若影片未達目標大小，則不使用加速重新壓縮。",
+          "dryRun": "列出檔案、其預設及儲存位置，但不進行壓縮。",
+          "json": "以 JSON 輸出結果，供指令碼與 AI 代理使用。",
+          "quiet": "僅輸出錯誤。",
+          "list": "列出您的預設，以及每種媒體類型的預設值預設。",
+          "help": "顯示所有選項與結束代碼。",
+          "contractFile": "使用一次性 CompressO JSON 契約檔案壓縮媒體（支援 metadata.set、thumbnail 與 subtitles）。",
+          "contractStdin": "從標準輸入讀取一次性 JSON 契約。",
+          "contractSchema": "輸出影片、圖片或音訊契約的 JSON Schema。",
+          "contractValidate": "驗證 JSON 契約檔案，不執行壓縮也不儲存預設。",
+          "presetGet": "將已儲存的預設匯出為 JSON 契約。",
+          "presetCreate": "從 JSON 契約檔案在應用程式中建立新預設。",
+          "presetUpdate": "使用部分 JSON 契約欄位更新現有預設。",
+          "cpuThreads": "僅針對本次壓縮限制 CPU 執行緒數（0 表示使用全部可用執行緒）。",
+          "capabilities": "檢視應用程式版本、可用 CPU 執行緒、硬體編碼器、工具狀態與日誌路徑。",
+          "inspect": "在不壓縮的情況下檢查尺寸、編解碼器、串流、動態範圍與 EXIF 中繼資料。",
+          "cacheClear": "在沒有進行中的壓縮或開啟中的媒體時清除暫存快取。",
+          "history": "列出 CompressO 記錄的近期壓縮歷史（使用 history clear 清除）。",
+          "queue": "檢視或控制拖放／監控壓縮佇列（list、pause、resume、clear、cancel）。",
+          "logs": "顯示目前日誌檔案路徑與近期日誌內容。",
+          "about": "顯示 CompressO 版本、授權條款、作者、網站／更新日誌／GitHub 連結與開源工具致謝。"
+        }
+      },
+      "agents": {
+        "title": "AI 代理",
+        "mcp": {
+          "title": "MCP 伺服器",
+          "description": "Claude 等 AI 代理可以使用您的預設壓縮媒體。請將此伺服器加入代理的 MCP 設定中。"
+        }
+      }
+    }
+  },
+  "common": {
+    "sameFormatAsInput": "與輸入格式相同",
+    "lossless": "無損",
+    "mono": "單聲道",
+    "stereo": "立體聲",
+    "kbps": "{{value}} kbps",
+    "delete": "刪除",
+    "cancel": "取消",
+    "save": "儲存",
+    "sizeChange": "{{from}} → {{to}}",
+    "showInFileManager": "在檔案總管中顯示",
+    "showNameInFileManager": "在檔案總管中顯示 {{name}}",
+    "copied": "已複製到剪貼簿。",
+    "copy": "複製",
+    "close": "關閉",
+    "reset": "重設",
+    "apply": "套用",
+    "yes": "是",
+    "edit": "編輯",
+    "decrease": "減少",
+    "increase": "增加",
+    "back": "返回",
+    "chooseFolder": "選擇資料夾",
+    "openInViewer": "在檢視器中開啟",
+    "loading": "載入中…"
+  },
+  "presets": {
+    "standard": "標準",
+    "defaultChoice": "預設（{{name}}）",
+    "summary": {
+      "rotated": "旋轉 {{degrees}}°",
+      "flipped": "已翻轉",
+      "cropped": "裁切為 {{aspectRatio}}",
+      "voiceDenoised": "已人聲降噪",
+      "quality": "品質 {{value}}%",
+      "resolution": "長邊 {{size}} 像素",
+      "fps": "{{fps}} FPS",
+      "speed": "{{speed}} 倍速",
+      "audioRemoved": "已移除音訊",
+      "volume": "音量 {{value}}%",
+      "audioCodec": "{{codec}} 音訊",
+      "metadataRemoved": "已移除中繼資料",
+      "metadataKept": "保留中繼資料",
+      "svgScale": "SVG 縮放 {{scale}} 倍",
+      "customSvg": "自訂 SVG 轉換",
+      "targetSize": "目標大小 {{size}} MB",
+      "targetSizeImage": "目標大小 {{size}}",
+      "dpi": "{{dpi}} DPI"
+    },
+    "save": {
+      "title_video": "儲存影片預設",
+      "title_image": "儲存影像預設",
+      "title_audio": "儲存音訊預設",
+      "name": "名稱",
+      "placeholder_video": "例如：網頁 1080p",
+      "placeholder_image": "例如：網頁",
+      "placeholder_audio": "例如：Podcast",
+      "nameTaken": "已有同名的預設。",
+      "hint": "可在「設定」的「<setting>預設</setting>」中重新命名、重新排序及刪除預設。",
+      "title_document": "儲存文件預設",
+      "placeholder_document": "例如：電子書 150 DPI"
+    },
+    "updated": "預設「{{name}}」已更新。",
+    "saved": "預設「{{name}}」已儲存。",
+    "revertFailed": "無法還原設定。",
+    "applyFailed": "無法套用預設。",
+    "label": "預設：",
+    "update": "更新「{{name}}」",
+    "saveAsNew": "儲存為新預設",
+    "revert": "還原為預設",
+    "output": {
+      "location": "儲存位置",
+      "followStandard": "與標準預設相同",
+      "templatePlaceholder": "使用全域範本",
+      "template": "檔案名稱"
+    },
+    "newFromContract": "從合約新增",
+    "duplicateName": "已有同名的預設。",
+    "updatePreset": "更新預設集",
+    "deleted": "已刪除預設集"
+  },
+  "dropZone": {
+    "unsupportedType": "不支援此檔案類型。",
+    "unsupportedSkipped": "已略過不支援的檔案。",
+    "addFailed": "無法加入媒體。",
+    "openFailed": "無法開啟 CompressO。",
+    "quitFailed": "無法結束 CompressO。",
+    "pin": "釘選",
+    "unpin": "取消釘選",
+    "openApp": "開啟 App",
+    "openAppCompressing": "開啟 App，正在壓縮 {{progress}}%",
+    "openAppPaused": "開啟 App，已暫停於 {{progress}}%",
+    "quitApp": "結束 App",
+    "release": "放開以加入媒體",
+    "dropToCompress": "將媒體拖放或貼上到此處進行壓縮",
+    "dropToStore": "將媒體拖放或貼上到此處暫存",
+    "mediaTypes": "影片、影像或資料夾…",
+    "itemsReady_other": "{{count}} 個項目已就緒",
+    "discardAll": "全部捨棄",
+    "remove": "移除 {{name}}",
+    "storedBusy": "已暫存。開啟 App，即可在目前的媒體之後壓縮它們。",
+    "storedIdle": "拖入更多媒體，或開啟 App 開始壓縮。",
+    "needsSaveLocation": "請在「設定」的「<setting>輸出</setting>」或投放區的預設中選擇儲存位置，以便無需詢問即可儲存壓縮後的媒體。",
+    "itemsReady_one": "{{count}} 個項目已就緒",
+    "startCompression": "開始壓縮"
+  },
+  "queue": {
+    "notSavedLarger": "未儲存，因為比原始檔案大。",
+    "noSaveLocation": "請在「設定」中為其預設選擇儲存位置。",
+    "chooseSaveLocation": "選擇儲存位置",
+    "saveFailed": "無法儲存壓縮後的媒體。",
+    "compressFailed": "無法壓縮該媒體。",
+    "fromCommandLine": "從 CLI 加入",
+    "commandLine": "CLI",
+    "summary": {
+      "cancelledAndFailed": "{{cancelled}}，{{failed}}",
+      "cancelled_other": "{{count}} 個已取消",
+      "failed_other": "{{count}} 個無法壓縮",
+      "complete": "壓縮完成",
+      "pausing": "將在第 {{position}}/{{total}} 個後暫停",
+      "paused_other": "已暫停，{{count}} 個等待中",
+      "compressing": "正在壓縮第 {{position}}/{{total}} 個",
+      "waiting_other": "{{count}} 個等待中",
+      "cancelled_one": "{{count}} 個已取消",
+      "failed_one": "{{count}} 個無法壓縮",
+      "paused_one": "已暫停，{{count}} 個等待中",
+      "waiting_one": "{{count}} 個等待中",
+      "cancelled": "已取消 {{count}} 個",
+      "failed": "失敗 {{count}} 個",
+      "paused": "已暫停（{{count}}）",
+      "waiting": "等待中（{{count}}）"
+    },
+    "compressingName": "正在壓縮 {{name}}",
+    "status": {
+      "waiting": "等待中",
+      "cancelled": "已取消",
+      "done": "完成",
+      "failed": "失敗",
+      "smaller": "縮小 {{value}}%"
+    },
+    "tryAgain": "重試",
+    "tryNameAgain": "重試 {{name}}",
+    "resume": "繼續",
+    "pause": "暫停",
+    "pauseAfterCurrent": "目前檔案完成後暫停",
+    "stop": "停止",
+    "clear": "清除",
+    "stopAndCancel": "停止壓縮並取消等待中的媒體",
+    "clearFinished": "清除已完成的媒體",
+    "stopCompression": "停止壓縮",
+    "clearAll": "全部清除",
+    "collapse": "收合",
+    "showDropZone": "顯示拖放區",
+    "filesCompressed_other": "已壓縮 {{count}} 個檔案",
+    "accessDenied": "無權開啟此檔案。請在系統設定中允許取用。",
+    "fromWatchedFolder": "來自監看的資料夾 {{name}}",
+    "compressAgain": "再次壓縮",
+    "compressNameAgain": "再次壓縮 {{name}}",
+    "filesCompressed_one": "已壓縮 {{count}} 個檔案",
+    "filesCompressed": "已壓縮 {{count}} 個",
+    "retryUnprocessed": "重試未處理項目"
+  },
+  "subtitles": {
+    "unknownLanguage": "未知",
+    "selectFile": "選擇字幕檔（SRT）",
+    "selectFailed": "無法選擇字幕檔。",
+    "title": "字幕",
+    "preserveExisting": "保留現有字幕",
+    "untitled": "字幕 {{number}}",
+    "language": "語言",
+    "add": "加入字幕",
+    "unsupported": "{{container}} 不支援軟字幕",
+    "languages": {
+      "afr": "南非荷蘭文",
+      "sqi": "阿爾巴尼亞文",
+      "amh": "阿姆哈拉文",
+      "ara": "阿拉伯文",
+      "hye": "亞美尼亞文",
+      "asm": "阿薩姆文",
+      "aze": "亞塞拜然文",
+      "bam": "班巴拉文",
+      "ben": "孟加拉文",
+      "bul": "保加利亞文",
+      "bur": "緬甸文",
+      "cat": "加泰蘭文",
+      "ceb": "宿霧文",
+      "ces": "捷克文",
+      "chi": "中文",
+      "zul": "祖魯文",
+      "yor": "約魯巴文",
+      "xho": "科薩文",
+      "wol": "沃洛夫文",
+      "wel": "威爾斯文",
+      "uzb": "烏茲別克文",
+      "ukr": "烏克蘭文",
+      "tur": "土耳其文",
+      "tmh": "塔馬奇克文",
+      "tgl": "菲律賓文",
+      "taj": "塔吉克文",
+      "tam": "坦米爾文",
+      "tel": "泰盧固文",
+      "tha": "泰文",
+      "tir": "提格利尼亞文",
+      "ton": "東加文",
+      "tsn": "塞茲瓦納文",
+      "tso": "特松加文",
+      "tuk": "土庫曼文",
+      "twi": "阿坎文",
+      "sag": "桑戈文",
+      "san": "梵文",
+      "sin": "僧伽羅文",
+      "slk": "斯洛伐克文",
+      "slv": "斯洛維尼亞文",
+      "sme": "北薩米文",
+      "smo": "薩摩亞文",
+      "sna": "紹納文",
+      "snd": "信德文",
+      "som": "索馬利文",
+      "sot": "塞索托文",
+      "spa": "西班牙文",
+      "srp": "塞爾維亞文",
+      "swa": "史瓦希里文",
+      "swe": "瑞典文",
+      "rus": "俄文",
+      "ron": "羅馬尼亞文",
+      "run": "隆迪文",
+      "que": "蓋楚瓦文",
+      "pus": "普什圖文",
+      "pan": "旁遮普文",
+      "pol": "波蘭文",
+      "por": "葡萄牙文",
+      "pra": "普拉克里特語",
+      "pes": "波斯文",
+      "oci": "奧克西坦文",
+      "ori": "歐迪亞文",
+      "nya": "尼揚賈文",
+      "nep": "尼泊爾文",
+      "nld": "荷蘭文",
+      "nor": "挪威文",
+      "nno": "耐諾斯克挪威文",
+      "mar": "馬拉地文",
+      "mkd": "馬其頓文",
+      "mal": "馬來亞拉姆文",
+      "mon": "蒙古文",
+      "mlt": "馬爾他文",
+      "msa": "馬來文",
+      "lao": "寮文",
+      "lat": "拉丁文",
+      "lav": "拉脫維亞文",
+      "lin": "林加拉文",
+      "lit": "立陶宛文",
+      "lub": "魯巴加丹加文",
+      "lug": "干達文",
+      "kur": "庫德文",
+      "kan": "坎那達文",
+      "kor": "韓文",
+      "kau": "卡努里文",
+      "kaz": "哈薩克文",
+      "khm": "高棉文",
+      "kik": "吉庫尤文",
+      "kin": "盧安達文",
+      "kir": "吉爾吉斯文",
+      "kom": "科米文",
+      "kon": "剛果文",
+      "jpn": "日文",
+      "jav": "爪哇文",
+      "ibo": "伊布文",
+      "ido": "伊多文",
+      "ind": "印尼文",
+      "ina": "國際文",
+      "ile": "國際文（E）",
+      "iku": "因紐特文",
+      "ipk": "依奴皮維克文",
+      "gle": "愛爾蘭文",
+      "ita": "義大利文",
+      "jpr": "猶太教-波斯文",
+      "geo": "喬治亞文",
+      "deu": "德文",
+      "grn": "瓜拉尼文",
+      "guj": "古吉拉特文",
+      "gla": "蘇格蘭蓋爾文",
+      "fra": "法文",
+      "fin": "芬蘭文",
+      "fao": "法羅文",
+      "fas": "波斯文 (Farsi)",
+      "fij": "斐濟文",
+      "est": "愛沙尼亞文",
+      "eus": "巴斯克文",
+      "ewe": "埃維文",
+      "dzo": "宗卡文",
+      "eng": "英文",
+      "ell": "希臘文",
+      "dan": "丹麥文",
+      "dak": "達科他文",
+      "cze": "捷克文",
+      "crh": "土耳其文（克里米亞半島）",
+      "hrv": "克羅埃西亞文",
+      "hun": "匈牙利文",
+      "hat": "海地文",
+      "hau": "豪撒文",
+      "heb": "希伯來文",
+      "her": "赫雷羅文",
+      "hin": "印地文",
+      "hmo": "西里莫圖土文",
+      "hil": "希利蓋農文",
+      "isl": "冰島文",
+      "iii": "四川彝文",
+      "kal": "格陵蘭文",
+      "kas": "喀什米爾文",
+      "kua": "廣亞馬文",
+      "lim": "林堡文",
+      "ltz": "盧森堡文",
+      "luo": "盧奧文"
+    }
+  },
+  "mediaInfo": {
+    "videoInformation": "影片資訊",
+    "fullPath": "完整路徑",
+    "formatName": "格式名稱",
+    "format": "格式",
+    "duration": "長度",
+    "size": "大小",
+    "bitrate": "位元率",
+    "totalStreams": "串流總數",
+    "codec": "編解碼器",
+    "profile": "設定檔",
+    "width": "寬度",
+    "height": "高度",
+    "codedWidth": "編碼寬度",
+    "codedHeight": "編碼高度",
+    "frameRate": "影格速率",
+    "avgFrameRate": "平均影格速率",
+    "pixelFormat": "像素格式",
+    "colorSpace": "色彩空間",
+    "colorRange": "色彩範圍",
+    "colorPrimaries": "色彩原色",
+    "colorTransfer": "色彩轉換特性",
+    "chromaLocation": "色度位置",
+    "totalFrames": "總影格數",
+    "referenceFrames": "參考影格",
+    "gopSize": "GOP 大小",
+    "codecLevel": "編解碼器等級",
+    "fieldOrder": "圖場順序",
+    "timeBase": "時間基準",
+    "rotation": "旋轉",
+    "channels": "聲道",
+    "channelLayout": "聲道配置",
+    "sampleRate": "取樣率",
+    "sampleFormat": "取樣格式",
+    "bitsPerSample": "每樣本位元數",
+    "metadataTags": "中繼資料標籤",
+    "subtitleFormat": "字幕格式",
+    "language": "語言",
+    "title": "標題",
+    "disposition": "用途",
+    "start": "開始",
+    "end": "結束",
+    "imageInformation": "影像資訊",
+    "fileName": "檔案名稱",
+    "mimeType": "MIME 類型",
+    "aspectRatio": "長寬比",
+    "orientation": "方向",
+    "dpi": "DPI",
+    "megapixels": "百萬像素",
+    "colorType": "色彩類型",
+    "bitDepth": "位元深度",
+    "alphaChannel": "Alpha 色版",
+    "make": "製造商",
+    "model": "型號",
+    "lensModel": "鏡頭型號",
+    "software": "軟體",
+    "iso": "ISO",
+    "exposureTime": "曝光時間",
+    "aperture": "光圈",
+    "focalLength": "焦距",
+    "flash": "閃光燈",
+    "dateTaken": "拍攝日期",
+    "dateDigitized": "數位化日期",
+    "artist": "作者",
+    "copyright": "版權",
+    "coordinates": "座標",
+    "tabs": {
+      "container": "容器",
+      "video": "影片",
+      "audio": "音訊",
+      "subtitles": "字幕",
+      "chapters": "章節",
+      "metadata": "中繼資料",
+      "color": "色彩",
+      "exif": "EXIF"
+    },
+    "noMetadata": "找不到中繼資料",
+    "notAvailable": "無",
+    "videoStream": "影片串流",
+    "audioStream": "音訊串流",
+    "noAudioStreams": "找不到音訊串流",
+    "noSubtitleStreams": "找不到字幕串流",
+    "noVideoPath": "無法取得影片路徑",
+    "subtitleFiles": "字幕檔",
+    "subtitleSaved": "字幕已擷取並儲存為 {{format}}。",
+    "subtitleStream": "字幕串流 {{number}}",
+    "subtitleNotExtractable": "此字幕格式（{{codec}}）無法轉換為 SRT。它可能是以影像為基礎的格式（例如 Blu-ray PGS 或 DVD VobSub），因此無法下載。",
+    "downloading": "正在下載…",
+    "unsupported": "不支援",
+    "downloadAs": "下載為 {{format}}",
+    "dispositions": {
+      "default": "預設",
+      "forced": "強制",
+      "attachedPicture": "附加圖片",
+      "comment": "註解",
+      "karaoke": "卡拉 OK",
+      "lyrics": "歌詞"
+    },
+    "noChapters": "找不到章節",
+    "chapter": "章節 {{number}}",
+    "noExif": "找不到 EXIF 資料",
+    "cameraInformation": "相機資訊",
+    "shootingInformation": "拍攝資訊",
+    "dateInformation": "日期資訊",
+    "copyrightInformation": "版權資訊",
+    "gpsInformation": "GPS 資訊",
+    "allTags": "所有標籤"
+  },
+  "svg": {
+    "advanced": "進階 SVG 設定",
+    "blackAndWhite": "黑白",
+    "levels": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "few": "少",
+      "many": "多",
+      "sharp": "銳利",
+      "smooth": "平滑",
+      "fine": "精細",
+      "coarse": "粗糙",
+      "accurate": "精確",
+      "less": "較低"
+    },
+    "filterSpeckle": {
+      "title": "過濾雜點",
+      "tooltip": "數值越高越乾淨、平滑"
+    },
+    "colorPrecision": {
+      "title": "色彩精確度",
+      "tooltip": "數值越高越精確，但可能過度飽和"
+    },
+    "layerDifference": {
+      "title": "圖層差異",
+      "tooltip": "數值越高圖層越少"
+    },
+    "cornerThreshold": {
+      "title": "轉角臨界值",
+      "tooltip": "數值越高越平滑"
+    },
+    "segmentLength": {
+      "title": "線段長度",
+      "tooltip": "數值越高越粗糙"
+    },
+    "spliceThreshold": {
+      "title": "接合臨界值",
+      "tooltip": "數值越高越不精確"
+    },
+    "scaleFactor": "縮放倍數"
+  },
+  "batch": {
+    "copyOutput": "將輸出複製到剪貼簿",
+    "compareOutput": "比較輸出",
+    "processing": "正在處理",
+    "paused": "已暫停",
+    "inputSize": "輸入大小",
+    "outputSize": "輸出大小",
+    "extension": "副檔名",
+    "duration": "長度",
+    "dimensions": "尺寸",
+    "compressed_videos": "已壓縮影片",
+    "compressed_audio": "已壓縮音訊",
+    "compressed_images": "已壓縮影像",
+    "compressed_media": "已壓縮媒體",
+    "label_videos": "影片",
+    "label_audio": "音訊",
+    "label_images": "影像",
+    "label_media": "媒體",
+    "sizeSaved": "節省空間",
+    "addMoreTooltip": "加入更多媒體。您也可以拖放或貼上檔案。",
+    "addMoreMedia": "加入更多媒體",
+    "addMore": "加入更多",
+    "compressed_documents": "已壓縮的文件",
+    "label_documents": "文件",
+    "previewOutput": "預覽輸出",
+    "completed": "已完成",
+    "failed": "壓縮失敗"
+  },
+  "preview": {
+    "showFailed": "無法顯示該檔案。",
+    "mutePreview": "靜音預覽",
+    "unmutePreview": "取消預覽靜音",
+    "compare": "比較",
+    "showEdits": "顯示編輯",
+    "smaller": "更小",
+    "size": "大小",
+    "fps": "FPS",
+    "viewFullInfo": "檢視完整資訊",
+    "progress": "進度 {{value}}%",
+    "mediaToCompress": "待壓縮的媒體",
+    "waitingForDropZone": "正在等待拖放區…",
+    "processing": "正在處理…",
+    "estimatingSize": "正在估算輸出大小...",
+    "estimatedSize": "預計大小：約 {{size}}",
+    "estimatedSizeUpTo": "預計大小：最多 {{size}}"
+  },
+  "thumbnail": {
+    "copyFrameUnavailable": "無法複製此影格",
+    "frameCopied": "已將影格複製到剪貼簿",
+    "copyFrameFailed": "無法將影格複製到剪貼簿",
+    "coverArt": "封面",
+    "copyFrame": "複製目前影格",
+    "audioUnplayable": "此音訊無法在此播放，但仍可壓縮。",
+    "switchingToImage": "正在切換為影像縮圖…",
+    "pauseAudio": "暫停音訊",
+    "playAudio": "播放音訊",
+    "videoUnplayable": "此影片包含進階的編解碼器或設定，本 App 無法播放。此類影片需要使用 VLC 等專用播放器。",
+    "previewsOff": "影片預覽已關閉。可在「設定」的「<setting>一般</setting>」中開啟。",
+    "stillCompressible": "您仍可套用輸出設定並執行所有轉換。",
+    "enlarge": "放大影像",
+    "select": "選擇縮圖影像。",
+    "selectFailed": "無法選擇縮圖影像。",
+    "title": "縮圖",
+    "noneSelected": "未選擇縮圖",
+    "custom": "自訂縮圖",
+    "choose": "選擇",
+    "unsupported": "{{container}} 不支援自訂縮圖"
+  },
+  "codecs": {
+    "video": {
+      "libx264": "相容性最佳，品質良好",
+      "libx265": "壓縮更佳，標準較新",
+      "libvpx_vp9": "開放原始碼，非常適合網頁",
+      "libaom_av1": "壓縮最佳，速度較慢",
+      "mpeg4": "舊式編解碼器，支援廣泛"
+    },
+    "audio": {
+      "aac": "標準編解碼器，相容性廣",
+      "libmp3lame": "通用音訊格式",
+      "libopus": "現代化，高音質",
+      "libvorbis": "開放原始碼，音質良好",
+      "ac3": "杜比數位，環繞音效",
+      "alac": "針對 Apple 裝置最佳化的無損壓縮",
+      "flac": "無損壓縮",
+      "pcm_s16le": "未壓縮，音質最佳"
+    },
+    "title": "編解碼器",
+    "select": "選擇編解碼器：",
+    "default": "預設",
+    "defaultDescription": "所選容器的預設編解碼器",
+    "unusableIn_other": "{{codec}} 無法用於 {{containers}} 檔案，因此 {{count}} 部影片保留預設的編解碼器。",
+    "videoCount_other": "{{count}} 部影片中的 {{usable}} 部",
+    "partial": "只有 {{videos}} 可以使用 {{codec}}。其他影片保留預設的編解碼器。",
+    "unusableIn_one": "{{codec}} 無法用於 {{containers}} 檔案，因此 {{count}} 部影片保留預設的編解碼器。",
+    "videoCount_one": "{{count}} 部影片中的 {{usable}} 部"
+  },
+  "metadata": {
+    "invalidTime": "請檢查日期和時間。MP4、MOV 和 M4A 的時間必須晚於 1970-01-01 00:00 UTC。",
+    "edit": "編輯中繼資料",
+    "kept": "保留原始中繼資料",
+    "modified": "已修改",
+    "removed": "已移除",
+    "resetAll": "全部重設",
+    "limitation_mov": "MOV 檔案無法保留描述或簡介。",
+    "limitation_avi": "AVI 檔案無法保留描述、簡介或建立日期。",
+    "limitation_ts": "TS 檔案只能保留標題，其他資訊不會儲存。",
+    "strip": "移除中繼資料",
+    "keepHint": "留空以保留原始值",
+    "removeHint": "或輸入一個空格以移除原始值",
+    "title": {
+      "label": "標題",
+      "placeholder": "輸入標題",
+      "placeholderVideo": "輸入影片標題"
+    },
+    "artist": {
+      "label": "演出者",
+      "placeholder": "輸入演出者名稱"
+    },
+    "album": {
+      "label": "專輯",
+      "placeholder": "輸入專輯名稱"
+    },
+    "genre": {
+      "label": "類型",
+      "placeholder": "輸入類型"
+    },
+    "year": {
+      "label": "年份／日期",
+      "placeholder": "輸入年份或日期"
+    },
+    "description": {
+      "label": "描述",
+      "placeholder": "輸入描述"
+    },
+    "synopsis": {
+      "label": "簡介",
+      "placeholder": "輸入簡介"
+    },
+    "comment": {
+      "label": "註解",
+      "placeholder": "輸入註解"
+    },
+    "copyright": {
+      "label": "版權",
+      "placeholder": "輸入版權資訊"
+    },
+    "creationTime": {
+      "label": "建立時間",
+      "placeholder": "輸入建立時間"
+    }
+  },
+  "media": {
+    "addAfterCompression": "壓縮完成後無法加入媒體。請開始新的壓縮以加入更多媒體。",
+    "noValidFiles": "找不到有效的媒體檔案。",
+    "alreadyAdded": "所選媒體已加入。",
+    "someCorrupted": "部分檔案似乎已損毀或無效，未被加入。",
+    "corrupted": "該檔案似乎已損毀或無效。",
+    "animatedWebp": "不支援動態 WebP 影像。",
+    "someAnimatedWebp": "部分動態 WebP 影像因不支援而未被加入。",
+    "selectTitle": "選擇要壓縮的影像、影片或音訊。",
+    "selectFailed": "無法選擇媒體。",
+    "encryptedOffice": "無法壓縮已加密或受密碼保護的 Office 檔案。",
+    "invalidFiles": "無效的檔案或資料夾",
+    "accessDenied_other": "CompressO 無權開啟 {{count}} 個檔案。請在系統設定中允許取用其所在資料夾，然後重新加入。",
+    "openSettings": "開啟設定",
+    "accessDenied_one": "CompressO 無權開啟 {{count}} 個檔案。請在系統設定中允許取用其所在資料夾，然後重新加入。"
+  },
+  "save": {
+    "partiallySaved_other": "已儲存 {{count}} 個檔案中的 {{saved}} 個，{{failed}} 個無法儲存。請使用「儲存媒體」選擇其他位置。",
+    "autoSaveFailed": "無法自動儲存，可能是缺少資料夾權限。請使用「儲存媒體」選擇位置。",
+    "failed": "無法將媒體儲存到指定路徑。",
+    "chooseDirectory": "選擇儲存壓縮媒體的資料夾。",
+    "chooseLocation": "選擇儲存壓縮媒體的位置。",
+    "largerSkipped_other": "{{count}} 個輸出比原始檔案大，未自動儲存。若仍要保留，請使用「儲存」。",
+    "copyFailed": "無法將輸出複製到剪貼簿。",
+    "saving": "正在儲存…",
+    "saved": "已儲存",
+    "saveMedia": "儲存媒體",
+    "saveThisFile": "儲存檔案",
+    "partiallySaved_one": "已儲存 {{count}} 個檔案中的 {{saved}} 個，{{failed}} 個無法儲存。請使用「儲存媒體」選擇其他位置。",
+    "largerSkipped_one": "{{count}} 個輸出比原始檔案大，未自動儲存。若仍要保留，請使用「儲存」。"
+  },
+  "home": {
+    "dragAndDrop": "拖放",
+    "or": "或",
+    "clickToSelect": "按一下以選擇媒體",
+    "dropAnywhere": "拖放到任意位置…"
+  },
+  "compression": {
+    "cannotCancel": "目前無法取消壓縮。",
+    "confirmCancel": "確認取消",
+    "cancelling": "正在取消…",
+    "reconfigure": "重新設定",
+    "reconfigureOriginalReplaced_other": "由於已開啟<setting>將原始檔案移至垃圾桶</setting>，原始檔案已移至垃圾桶，因此無法再次壓縮。",
+    "reconfigureOriginalReplaced_windows_other": "由於已開啟<setting>將原始檔案移至垃圾桶</setting>，原始檔案已移至資源回收筒，因此無法再次壓縮。",
+    "pauseFailed": "無法暫停壓縮。",
+    "resumeFailed": "無法繼續壓縮。",
+    "failed": "壓縮過程中發生錯誤。",
+    "process": "處理",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "原始檔案已被取代，無法再變更設定。",
+    "retryingOnCpu": "正在使用 CPU 重試（第 {{pass}} 次）…",
+    "retryingTargetSize": "正在調整至目標大小（第 {{pass}} 次）…",
+    "noOutput": "壓縮未產生檔案。",
+    "unexpectedResult": "壓縮結果異常。",
+    "interrupted": "壓縮意外中止。"
+  },
+  "exit": {
+    "title": "結束",
+    "notSaved": "媒體尚未儲存",
+    "discardConfirm_other": "壓縮後的媒體尚未儲存。確定要捨棄嗎？",
+    "goBack": "返回",
+    "discardConfirm_one": "壓縮後的媒體尚未儲存。確定要捨棄嗎？"
+  },
+  "mediaConfig": {
+    "filter": "媒體篩選",
+    "all": "全部",
+    "outputSettings": "輸出設定",
+    "batchSettings": "批次設定"
+  },
+  "compare": {
+    "input": "輸入",
+    "output": "輸出",
+    "enlargeInput": "放大輸入",
+    "enlargeOutput": "放大輸出",
+    "svgTooLarge": "SVG 檔案過大，可能影響比較顯示的效能。"
+  },
+  "transform": {
+    "free": "自由",
+    "rotateLeft": "向左旋轉",
+    "flipVertical": "垂直翻轉",
+    "flipHorizontal": "水平翻轉",
+    "resetZoom": "重設縮放",
+    "expand": "展開",
+    "straighten": "拉直",
+    "title": "變形",
+    "showTransformations": "顯示變換"
+  },
+  "outputSettings": {
+    "video": "影片設定",
+    "image": "影像設定",
+    "audio": "音訊設定",
+    "compressionSettings": "壓縮設定",
+    "tabs": {
+      "image": "影像",
+      "video": "影片",
+      "audio": "音訊",
+      "others": "其他",
+      "document": "文件"
+    },
+    "noAudio": "找不到音訊",
+    "document": "文件設定"
+  },
+  "quality": {
+    "unsupportedAudio": "所選音訊格式或編解碼器不支援調整品質。",
+    "lossless": "無損壓縮",
+    "title": "品質"
+  },
+  "dimensions": {
+    "resolution": "解析度",
+    "revert": "還原為原始解析度",
+    "width": "寬度",
+    "height": "高度",
+    "original": "原始",
+    "resolutionLabel": "解析度："
+  },
+  "extension": {
+    "label": "副檔名：",
+    "sameAsInput": "與輸入相同",
+    "noAudio": "此影片沒有可擷取的音訊。",
+    "extractAudio": "擷取音訊",
+    "extractAudioNone": "擷取音訊（找不到音訊）"
+  },
+  "trim": {
+    "title": "修剪",
+    "instructions": "使用說明",
+    "controls": "時間軸操作：",
+    "select": "按一下以選擇片段",
+    "split": "按兩下片段以分割",
+    "splitAtCursor": "按 <key>C</key> 在游標處分割",
+    "add": "按兩下空白區域以加入新片段",
+    "delete": "選擇片段後按 <key>Delete</key> 刪除",
+    "jumpTo": "跳轉至",
+    "selectedTrack": "所選片段",
+    "trackStart": "開始",
+    "trackEnd": "結束",
+    "timeInputHint": "輸入時間可跳轉至該位置",
+    "editTrackTimes": "選擇片段後可編輯其開始與結束時間",
+    "hideInstructions": "隱藏說明"
+  },
+  "audio": {
+    "bitrate": "位元率",
+    "bitrateLabel": "位元率：",
+    "channels": "聲道",
+    "layout": "配置：",
+    "monoSource": "單聲道來源：",
+    "left": "左",
+    "right": "右",
+    "swapChannels": "交換左右聲道",
+    "tracks": "音軌",
+    "track": "音軌 #{{number}}",
+    "addTrack": "新增音訊檔案",
+    "fileFilter": "音訊檔案",
+    "addTrackHint": "此影片沒有音訊。新增一個音訊檔案以附加音訊。",
+    "addedTrack": "已新增的音訊",
+    "addFailed": "無法新增音訊檔案",
+    "selectFile": "選擇音訊檔案",
+    "channelCount_other": "{{count}} 個聲道",
+    "voiceDenoise": "人聲降噪",
+    "voiceDenoiseTooltip": "提取人聲並移除背景噪音。音樂、音效與環境音將會被移除。",
+    "volumeLabel": "音量：",
+    "volume": "音訊音量",
+    "mute": "靜音",
+    "channelCount_one": "{{count}} 個聲道"
+  },
+  "fps": {
+    "label": "每秒影格數："
+  },
+  "speed": {
+    "title": "速度"
+  },
+  "keys": {
+    "ctrl": "Ctrl",
+    "shift": "Shift",
+    "enter": "Enter"
+  },
+  "theme": {
+    "title": "主題",
+    "options": {
+      "system": "跟隨系統",
+      "light": "淺色",
+      "dark": "深色"
+    }
+  },
+  "errorBoundary": {
+    "title": "發生錯誤。",
+    "retry": "重試"
+  },
+  "player": {
+    "play": "播放",
+    "pause": "暫停",
+    "scrubber": "拖曳時間"
+  },
+  "update": {
+    "ready": "更新已就緒",
+    "verifying": "正在驗證…",
+    "restarting": "正在重新啟動…",
+    "downloadFailed": "更新下載失敗。",
+    "busy": "請先完成待處理的工作並儲存輸出檔案，再重新啟動。",
+    "installed": "更新已安裝。請重新啟動 App 以使用新版本。",
+    "installFailed": "無法安裝更新，請再試一次。",
+    "error": "更新錯誤：{{message}}"
+  },
+  "native": {
+    "quit": "結束",
+    "continueCompressing": "繼續壓縮",
+    "goBack": "返回",
+    "openMainApp": "開啟 App",
+    "compressingTitle": "正在壓縮",
+    "compressingMessage": "媒體仍在壓縮中。現在結束將取消壓縮。",
+    "unsavedTitle": "媒體尚未儲存",
+    "unsavedMessage": "壓縮後的媒體尚未儲存。現在結束將捨棄這些媒體。",
+    "dropQueueMessage": "拖放區中的媒體仍在壓縮中。現在結束將停止壓縮。",
+    "openApp": "開啟 CompressO",
+    "quitApp": "結束 CompressO",
+    "aboutApp": "關於 CompressO",
+    "settings": "設定…",
+    "services": "服務",
+    "hideApp": "隱藏 CompressO",
+    "hideOthers": "隱藏其他",
+    "file": "檔案",
+    "closeWindow": "關閉視窗",
+    "edit": "編輯",
+    "undo": "還原",
+    "redo": "重做",
+    "cut": "剪下",
+    "copy": "拷貝",
+    "paste": "貼上",
+    "selectAll": "全選",
+    "view": "顯示方式",
+    "fullScreen": "切換全螢幕",
+    "window": "視窗",
+    "minimize": "縮到最小",
+    "zoom": "縮放",
+    "help": "輔助說明"
+  },
+  "targetSize": {
+    "mode": "壓縮方式",
+    "modes": {
+      "quality": "依品質",
+      "size": "依目標大小"
+    },
+    "size": "目標大小",
+    "estimate": "約 {{width}}×{{height}}，{{fps}} fps，不超過 {{size}} MB。",
+    "estimateLowered": "已降至 {{width}}×{{height}}，{{fps}} fps，以控制在 {{size}} MB 以內。",
+    "notForGif": "GIF 無法依大小壓縮。請選擇其他格式，或依品質壓縮。",
+    "audioEstimate": "約 {{bitrate}} kbps。",
+    "audioLossless": "所選音訊格式或編解碼器無法透過控制位元率達到任意目標大小。請選擇其他格式或編解碼器，或依品質壓縮。您的選擇不會自動變更。",
+    "audioDurationMissing": "壓縮到目標大小前，必須先確定音訊長度。",
+    "audioTooSmall": "對於所選音訊格式和長度，此目標大小過小。請增大目標大小或裁剪錄音。",
+    "notReachedAudio": "所選音訊格式未能達到目標大小。目前顯示可用的最小輸出檔案。",
+    "round": "第 {{round}} 輪",
+    "roundDetail": "第 {{round}} 輪：正在接近目標大小",
+    "roundWithoutHardwareAcceleration": "第 {{round}} 輪：不使用硬體加速，以接近目標大小",
+    "fitsAtQuality": "所選品質已符合要求，約為 {{size}}，因此將使用該品質。",
+    "switchUnit": "以 {{unit}} 顯示大小",
+    "notForSvgOrGif": "SVG 和 GIF 無法依大小壓縮。請選擇其他格式，或依品質壓縮。",
+    "notReachedImage": "圖片已無法在不變得過小的情況下進一步縮小。目標大小為 {{size}}。",
+    "notReachedDocument": "文件已無法在不變得過小的情況下進一步縮小。目標大小為 {{size}}。",
+    "notReached": "無法達到目標大小"
+  },
+  "outputOptions": {
+    "title": "其他選項",
+    "choose": "顯示 {{size}} 的輸出",
+    "withinTarget": "在目標以內",
+    "overTarget": "超出目標",
+    "replace": "取代已儲存的檔案",
+    "replaced": "已取代儲存的檔案。"
+  },
+  "dynamicRange": {
+    "boost": "HDR 增強",
+    "convert": "移除 HDR",
+    "intensity": "強度",
+    "mixed": "請選取單張影像來調整其動態範圍。",
+    "unknown": "無法判斷影像的動態範圍。",
+    "formatsOnly": "HDR 增強僅適用於 PNG、JPEG XL 和 JPEG 輸出。",
+    "formatsOnlyWithoutJpeg": "HDR 增強僅適用於 PNG 和 JPEG XL 輸出。",
+    "jpegLossy": "HDR JPEG 使用依品質編碼。若要無損輸出，請選擇 PNG 或 JPEG XL。",
+    "videoMixed": "請選取單一影片來調整其動態範圍。",
+    "videoUnknown": "無法判斷影片的動態範圍。",
+    "videoBoostFormats": "HDR 增強僅適用於使用 H.265、VP9 或 AV1 編解碼器的 MP4、MOV、MKV、WebM 和 TS 影片。",
+    "videoBoostLossless": "無損壓縮不支援 HDR 增強。",
+    "videoSdrOnly": "此格式或編解碼器無法儲存 HDR，因此影片將轉換為 SDR。"
+  },
+  "clips": {
+    "title": "片段",
+    "length": "片段長度",
+    "minutes": "分鐘",
+    "willCreate_one": "將建立 {{count}} 個片段",
+    "willCreate_other": "將建立 {{count}} 個片段",
+    "clipName": "片段 {{number}}",
+    "fromOriginal": "來自 {{name}} 的片段",
+    "count_one": "{{count}} 個片段",
+    "count_other": "{{count}} 個片段",
+    "notAvailable": "GIF 或音訊輸出不支援片段。",
+    "tooLong": "片段長度必須短於影片（{{duration}}）。",
+    "invalidLength": "請輸入大於 0 的片段長度。",
+    "durationUnknown": "尚未取得影片長度。",
+    "chooseFolder": "選擇片段的資料夾",
+    "batchTooLong": "一個或多個影片短於片段長度。",
+    "seconds": "秒",
+    "switchUnit": "切換為{{unit}}",
+    "mode": "分割片段方式",
+    "modes": {
+      "time": "定時片段",
+      "count": "片段總數"
+    },
+    "countUnit": "個",
+    "invalidCount": "請至少輸入 2 個片段。",
+    "tooMany": "片段過多。每個片段至少需要 1 秒。",
+    "eachClip": "每個 {{duration}}",
+    "batchInvalid": "部分影片無法使用此片段設定進行分割。",
+    "count": "{{count}} 個片段"
+  },
+  "contract": {
+    "exportTooltip": "匯出 JSON 契約",
+    "saveFile": "將契約儲存為 .json",
+    "copy": "複製契約 JSON",
+    "saveType": "儲存{{type}}契約 (.json)",
+    "copyType": "複製{{type}}契約 JSON",
+    "copied": "已將 JSON 契約複製到剪貼簿。",
+    "copyFailed": "無法複製 JSON 契約。",
+    "exported": "已匯出 JSON 契約。",
+    "exportFailed": "無法匯出 JSON 契約。",
+    "import": {
+      "title": "從 JSON 契約新增預設",
+      "loadFile": "載入 .json 檔案",
+      "jsonLabel": "CompressO JSON 契約",
+      "validate": "驗證",
+      "create": "建立預設",
+      "invalidJson": "無效的 JSON：{{message}}",
+      "readFailed": "無法讀取契約檔案。"
+    },
+    "modify": {
+      "notPdf": "此契約會變更 PDF 頁面，因此只能套用於 PDF。",
+      "unknownPages": "無法讀取 PDF 的頁面，因此未套用契約的頁面變更。",
+      "pageOutOfRange": "契約變更了此 PDF 中不存在的頁面。未套用契約。"
+    }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "影像解析度：",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI（高 / 列印）",
+        "ebook": "150 DPI（平衡 / 電子書）",
+        "screen": "72 DPI（精簡 / 螢幕）"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "pagesLabel": "將頁面轉換為灰階",
+      "hint": "將嵌入的彩色影像轉換為灰階，以縮小檔案大小（適合掃描件和文件）。"
+    },
+    "stripExtras": {
+      "title": "移除額外內容",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "編輯文件中繼資料",
+      "fields": {
+        "title": "標題",
+        "author": "作者",
+        "subject": "主旨",
+        "keywords": "關鍵字"
+      },
+      "placeholders": {
+        "title": "例如：季度報告",
+        "author": "例如：王小明",
+        "subject": "例如：年度總結",
+        "keywords": "例如：報告，財務"
+      }
+    },
+    "pageSelection": {
+      "label": "修改頁面",
+      "selectAll": "全選",
+      "unselectAll": "取消全選",
+      "selectAtLeastOne": "請至少選擇一頁。",
+      "shiftHint": "按住 Shift 並點選以選取範圍。",
+      "rotateLeft": "向左旋轉",
+      "rotateRight": "向右旋轉",
+      "resetAll": "全部重設",
+      "rangePlaceholder": "例如 1-5, 8, 12-20",
+      "rangeHint": "輸入以逗號分隔的頁碼或範圍（例如 1-5, 8, 12-20）。按 Enter 套用。",
+      "orderedRangeHint": "輸入以逗號分隔的頁碼或範圍（例如 1-5, 8, 20-12）。按 Enter 套用。",
+      "split": "拆分",
+      "splitPages": "拆分為單獨的 PDF",
+      "splitDisabledByMerge": "已開啟合併 PDF，因此此 PDF 將整體合併。分割已關閉。",
+      "modified": "已變更頁面選取範圍"
+    },
+    "mergePdfs": {
+      "label": "合併 PDF"
+    }
+  },
+  "documentInfo": {
+    "pages": "頁數",
+    "pageSize": "頁面尺寸",
+    "embeddedImages": "嵌入的影像",
+    "pdfVersion": "PDF 版本",
+    "pageCount_one": "{{count}} 頁",
+    "pageCount_other": "{{count}} 頁"
+  },
+  "officePreview": {
+    "hint": "Office 檔案預覽功能目前處於測試階段。部分內容或格式可能與原始檔案不同。",
+    "unavailable": "無法預覽"
+  },
+  "pdfViewer": {
+    "previousPage": "上一頁",
+    "currentPage": "目前頁",
+    "nextPage": "下一頁",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "resetZoom": "重設縮放",
+    "goTo": "前往頁面",
+    "contents": "目錄",
+    "fitWidth": "符合寬度",
+    "fitPage": "符合頁面",
+    "highlight": "醒目提示文字",
+    "highlightArea": "醒目提示區域",
+    "find": "尋找",
+    "noResults": "沒有結果",
+    "previousMatch": "上一個相符項目",
+    "nextMatch": "下一個相符項目",
+    "scrollTop": "回到頂端"
+  },
+  "watermark": {
+    "title": "浮水印",
+    "select": "選擇浮水印圖片。",
+    "selectFailed": "無法選擇浮水印圖片。",
+    "noneSelected": "未選擇浮水印",
+    "choose": "選擇",
+    "change": "更換",
+    "size": "大小",
+    "opacity": "不透明度",
+    "saturation": "飽和度",
+    "bw": "黑白",
+    "dynamicTitle": "動態浮水印",
+    "dynamicDescription": "在影片中隨機移動或閃爍浮水印，防止被裁切或剪輯移除。",
+    "dynamicPattern": "模式",
+    "dynamicInterval": "間隔",
+    "dynamicSpeed": "速度",
+    "reroll": "更換隨機路徑",
+    "patterns": {
+      "randomJump": "隨機跳躍",
+      "bounce": "碰撞反彈",
+      "cornerHop": "邊角輪替",
+      "pulse": "隨機閃爍"
+    },
+    "patternDescriptions": {
+      "randomJump": "每隔幾秒跳動到畫面中的隨機位置",
+      "bounce": "平滑移動並在影片邊緣反彈",
+      "cornerHop": "在邊緣與角落安全區域間隨機切換",
+      "pulse": "在隨機時間與位置短暫顯示"
+    },
+    "startFromCenter": "從中心開始",
+    "dynamicBoundaryHint": "拖曳預覽邊框即可設定浮水印活動區域。",
+    "resetBoundary": "重設區域"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "時間軸快捷鍵",
+      "playPause": "播放 / 暫停",
+      "muteUnmute": "靜音 / 取消靜音",
+      "seek": "快退 -3 秒 / 快進 +3 秒",
+      "splitSegment": "分割片段",
+      "setInOut": "設定入點 / 出點",
+      "disableSnap": "停用磁吸",
+      "undoRedo": "復原 / 重做"
+    },
+    "splitAtPlayhead": "在播放頭處分割 (S)",
+    "deleteSelected": "刪除所選",
+    "undo": "復原 (⌘Z)",
+    "redo": "重做 (⇧⌘Z)",
+    "resetTrim": "重置裁剪",
+    "noAudioTrack": "無音軌"
+  },
+  "largeImageWarning": {
+    "titleSingle": "偵測到超大圖片",
+    "titleBatch": "偵測到多張超大圖片",
+    "descriptionSingle": "此圖片尺寸為 {{dims}}（{{mp}}）。壓縮超過 200 MP 的圖片可能會佔用大量記憶體，導致裝置變慢或當機。",
+    "descriptionBatch": "此批次中有 {{count}} 張圖片超過 200 MP（最大：{{dims}}，{{mp}}）。壓縮它們可能會佔用大量記憶體，導致裝置變慢或當機。",
+    "allowAlways": "允許超大圖片（不再詢問）",
+    "continue": "仍然繼續"
+  },
+  "menu": {
+    "addMedia": "加入媒體…",
+    "saveOutput": "儲存輸出…",
+    "fileBug": "回報錯誤",
+    "requestFeature": "提出功能需求"
+  }
+}

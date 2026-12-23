@@ -1879,7 +1879,7 @@ impl CompressoApp {
         // RIGHT PANEL: Output Settings + Tabs + Pinned Bottom Action Bar
         // -------------------------------------------------------------------
         let preset_options: Vec<SelectOption> = {
-            let mut opts = vec![SelectOption::new("standard", "Standard")];
+            let mut opts = vec![SelectOption::new("standard", crate::i18n::t("presets.standard"))];
             let store = &self.settings_state.read(cx).presets_store;
             for p in &store.presets {
                 if p.media_type == if is_audio_file_media { "audio" } else { "video" } {
@@ -5376,7 +5376,15 @@ impl CompressoApp {
                 };
                 let lang_options: Vec<SelectOption> = SUBTITLE_LANGUAGES
                     .iter()
-                    .map(|(code, name)| SelectOption::new(*code, *name))
+                    // Localize only the picker. Keep the track title written to the file stable.
+                    .map(|(code, name)| {
+                        let label = if *code == "und" {
+                            crate::i18n::t("subtitles.unknownLanguage")
+                        } else {
+                            crate::i18n::t_or(&format!("subtitles.languages.{code}"), name)
+                        };
+                        SelectOption::new(*code, label)
+                    })
                     .collect();
                 let card_title = sub.file_name.clone().unwrap_or_else(|| {
                     crate::i18n::t_fmt(

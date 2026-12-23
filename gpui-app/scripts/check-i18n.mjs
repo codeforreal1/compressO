@@ -1,14 +1,11 @@
-// GPUI i18n check: every t/t_or/t_fmt key used in product code
-// (src/app, src/ui, src/sys, src/macos, src/core) must exist in all 16 shipped
-// locale files (../src/i18n/locales/*.json, shared with the Tauri app).
-// The dev gallery (src/gallery, feature-gated) is excluded.
+// Check literal GPUI lookups, indirect key references and common UI string
+// literals. Exclude the development gallery and the static fallback table.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const root = join(fileURLToPath(import.meta.url), '..', '..') // gpui-app/
-const localesDir = join(root, '..', 'src', 'i18n', 'locales')
-const scanDirs = ['src/app', 'src/ui', 'src/sys', 'src/macos', 'src/core']
+const root = join(fileURLToPath(import.meta.url), '..', '..')
+const localesDir = join(root, 'assets', 'locales')
 
 function* walk(dir) {
   for (const name of readdirSync(dir)) {
@@ -32,19 +29,37 @@ const english = flatten(
   JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf8')),
 )
 let failed = false
-const keyRe = /\b(t_or|t_fmt|t)\(\s*"([^"]+)"/g
-for (const dir of scanDirs) {
-  for (const file of walk(join(root, dir))) {
-    const text = readFileSync(file, 'utf8')
-    for (const m of text.matchAll(keyRe)) {
-      const [, fn, key] = m
-      if (fn !== 't_fmt' && english[key]?.includes('{{')) {
-        failed = true
-        process.stderr.write(`${relative(root, file)} needs t_fmt for ${key}\n`)
-      }
-      if (!used.has(key)) used.set(key, [])
-      used.get(key).push(relative(root, file))
+const keyRe = /\b(t_or|t_fmt|t|setting_link)\(\s*"([^"]+)"/g
+const uiLiteral =
+  /\.(?:child|label|title|placeholder|tooltip|description|hint|aria_label|set_title|add_filter|tip)\(\s*"([A-Za-z]+ [A-Za-z][^"\n]*)"/g
+for (const file of walk(join(root, 'src'))) {
+  const path = relative(root, file).replaceAll('\\', '/')
+  if (path.startsWith('src/gallery/') || path === 'src/i18n.rs') continue
+  const text = readFileSync(file, 'utf8').replace(/^[ \t]*\/\/.*$/gm, '')
+  for (const [, label] of text.matchAll(uiLiteral)) {
+    failed = true
+    errorLine(`${path}: translate UI text "${label}"`)
+  }
+  // Some widgets pass keys through option tables before looking them up.
+  for (const [, key] of text.matchAll(/"(\w+(?:\.\w+)+)"/g)) {
+    if (key in english && !used.has(key)) used.set(key, [path])
+  }
+  // The subtitle picker constructs its translation key from the track code.
+  if (path === 'src/app/video_screen.rs') {
+    const list = text.match(/const SUBTITLE_LANGUAGES[^=]*=\s*&\[([\s\S]*?)\];/)
+    if (!list) throw new Error('Cannot locate the subtitle language table')
+    for (const [, code] of list[1].matchAll(/\(\s*"([a-z]{3})",/g)) {
+      if (code !== 'und') used.set(`subtitles.languages.${code}`, [path])
     }
+  }
+  for (const m of text.matchAll(keyRe)) {
+    const [, fn, key] = m
+    if (fn !== 't_fmt' && english[key]?.includes('{{')) {
+      failed = true
+      process.stderr.write(`${relative(root, file)} needs t_fmt for ${key}\n`)
+    }
+    if (!used.has(key)) used.set(key, [])
+    used.get(key).push(relative(root, file))
   }
 }
 
@@ -54,7 +69,20 @@ for (const name of readdirSync(localesDir)
   const locale = flatten(
     JSON.parse(readFileSync(join(localesDir, name), 'utf8')),
   )
-  const missing = [...used.keys()].filter((k) => !(k in locale))
+  const missing = [...used.keys()].filter((k) => !locale[k]?.trim())
+  // A copied English sentence passes key and placeholder checks. Exclude
+  // language names (proper nouns) and short labels shared across languages.
+  if (name !== 'en.json') {
+    for (const [key, source] of Object.entries(english)) {
+      if (key.startsWith('subtitles.languages.') || source !== locale[key])
+        continue
+      const phrase = source.replace(/{{.*?}}/g, '')
+      if (/[a-zA-Z]\s+[a-zA-Z]/.test(phrase)) {
+        failed = true
+        errorLine(`${name}: review untranslated English in ${key}`)
+      }
+    }
+  }
   if (missing.length > 0) {
     failed = true
     errorLine(`${name}: missing ${missing.length} key(s)`)

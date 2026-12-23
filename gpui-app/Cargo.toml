@@ -1,6 +1,6 @@
 [package]
 name = "compresso"
-version = "5.0.0"
+version.workspace = true
 edition = "2021"
 description = "CompressO native GPUI desktop application"
 license = "AGPL-3.0"
@@ -128,4 +128,7 @@ gpui-fast-d3d11 = { path = "vendor/gpui-fast-d3d11" }
 gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 
 [workspace]
-members = ["dpdfnet"]
+members = ["dpdfnet", "cli"]
+
+[workspace.package]
+version = "5.0.0"

@@ -1,35 +1,22 @@
-//! English fallback strings for the GPUI spike.
-//!
-//! Copied by key from `src/i18n/locales/en.json` (read-only; that file was NOT
-//! modified). The spike has no JSON/i18n dependency (gpui-kit is the only
-//! allowed dependency), so strings are a static table here and `t(key)`
-//! returns the English value, or the key itself when unwired.
-//!
-//! Wired keys tonight (see docs/gpui-migration/progress.md):
-//! home.*, mediaConfig.*, batch.*, common.*, queue.*, compression.* and the
-//! settings.* groups used by the Settings skeleton.
+//! Shared locale catalogs embedded at build time. Missing keys fall back
+//! to English and then to the static fallback table.
 
-// v36: full shipped en + de locales embedded (read-only include
-// from the repo; no copies generated). Lookup order: current
-// language map -> en map -> static fallback table -> key.
-// v37 D: all 16 shipped locales embedded the same way (registry
-// order matches src/i18n/languages.ts LANGUAGES).
-static EN_JSON: &str = include_str!("../../src/i18n/locales/en.json");
-static ZH_CN_JSON: &str = include_str!("../../src/i18n/locales/zh-CN.json");
-static ZH_TW_JSON: &str = include_str!("../../src/i18n/locales/zh-TW.json");
-static RU_JSON: &str = include_str!("../../src/i18n/locales/ru.json");
-static ES_JSON: &str = include_str!("../../src/i18n/locales/es.json");
-static PT_JSON: &str = include_str!("../../src/i18n/locales/pt.json");
-static DE_JSON: &str = include_str!("../../src/i18n/locales/de.json");
-static FR_JSON: &str = include_str!("../../src/i18n/locales/fr.json");
-static JA_JSON: &str = include_str!("../../src/i18n/locales/ja.json");
-static KO_JSON: &str = include_str!("../../src/i18n/locales/ko.json");
-static PL_JSON: &str = include_str!("../../src/i18n/locales/pl.json");
-static TR_JSON: &str = include_str!("../../src/i18n/locales/tr.json");
-static IT_JSON: &str = include_str!("../../src/i18n/locales/it.json");
-static ID_JSON: &str = include_str!("../../src/i18n/locales/id.json");
-static VI_JSON: &str = include_str!("../../src/i18n/locales/vi.json");
-static HI_JSON: &str = include_str!("../../src/i18n/locales/hi.json");
+static EN_JSON: &str = include_str!("../assets/locales/en.json");
+static ZH_CN_JSON: &str = include_str!("../assets/locales/zh-CN.json");
+static ZH_TW_JSON: &str = include_str!("../assets/locales/zh-TW.json");
+static RU_JSON: &str = include_str!("../assets/locales/ru.json");
+static ES_JSON: &str = include_str!("../assets/locales/es.json");
+static PT_JSON: &str = include_str!("../assets/locales/pt.json");
+static DE_JSON: &str = include_str!("../assets/locales/de.json");
+static FR_JSON: &str = include_str!("../assets/locales/fr.json");
+static JA_JSON: &str = include_str!("../assets/locales/ja.json");
+static KO_JSON: &str = include_str!("../assets/locales/ko.json");
+static PL_JSON: &str = include_str!("../assets/locales/pl.json");
+static TR_JSON: &str = include_str!("../assets/locales/tr.json");
+static IT_JSON: &str = include_str!("../assets/locales/it.json");
+static ID_JSON: &str = include_str!("../assets/locales/id.json");
+static VI_JSON: &str = include_str!("../assets/locales/vi.json");
+static HI_JSON: &str = include_str!("../assets/locales/hi.json");
 
 /// (code, native name, embedded JSON) for every shipped locale.
 pub static LOCALES: &[(&str, &str, &str)] = &[

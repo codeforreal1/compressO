@@ -1024,13 +1024,14 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
 }
 
 #[test]
-fn macos_file_associations_match_contract() {
+fn packaged_file_associations_match_contract() {
     use std::collections::BTreeSet;
-    let script = include_str!("../../../../scripts/build-gpui-mac.mjs");
-    let (_, list) = script.split_once("const supportedExts = [").unwrap();
-    let (list, _) = list.split_once(']').unwrap();
-    let associations = list.split(',').map(str::trim).filter(|s| !s.is_empty())
-        .map(|s| s.trim_matches('\'')).collect::<BTreeSet<_>>();
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../packaging/file-associations.json")).unwrap();
+    let associations = entries.iter()
+        .flat_map(|entry| entry["ext"].as_array().unwrap())
+        .map(|ext| ext.as_str().unwrap())
+        .collect::<BTreeSet<_>>();
     let inputs = [VIDEO_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS, AUDIO_INPUT_EXTENSIONS,
         DOCUMENT_INPUT_EXTENSIONS].into_iter().flatten().copied().collect::<BTreeSet<_>>();
     assert_eq!(associations, inputs);

@@ -1,0 +1,1598 @@
+{
+  "nativeUi": {
+    "compressionProgress": {
+      "title": "圧縮の進捗",
+      "single": "単一",
+      "batch": "一括",
+      "solid": "不透明",
+      "blur": "背景のぼかし"
+    },
+    "audioCodec": "音声コーデック",
+    "cacheEmpty": "キャッシュはすでに空です",
+    "cacheFreed": "キャッシュを削除しました（{{size}} 解放）",
+    "copyStream": "再エンコードせずにコピー",
+    "duplicated": "プリセットを複製しました",
+    "folderAdded": "監視フォルダを追加しました",
+    "folderPreset": "画像プリセットでフォルダを圧縮します。",
+    "folderRemoved": "監視フォルダを解除しました",
+    "folderUpdated": "出力フォルダを更新しました",
+    "historyCleared": "履歴を消去しました",
+    "infoFailed": "メディアの詳細を読み込めませんでした",
+    "no": "いいえ",
+    "noVideo": "映像ストリームが見つかりません",
+    "pick": "圧縮するファイルを選択",
+    "standardDefault": "既定のプリセットを標準に戻しました",
+    "valid": "契約は有効です",
+    "videoCodec": "映像コーデック",
+    "watchList": "監視フォルダを一覧表示します。",
+    "view": "表示",
+    "supportedFiles": "対応ファイル"
+  },
+  "toolPreparation": {
+    "migrating": "設定とプリセットを移行中…",
+    "migrationFailed": "設定とプリセットを移行できませんでした。詳細はログをご確認ください。",
+    "title": "CompressO を準備中",
+    "checking": "圧縮ツールを確認中…",
+    "verifying": "圧縮ツールを検証中…",
+    "extracting": "圧縮ツールを展開中…",
+    "validating": "圧縮ツールの動作を確認中…",
+    "failed": "圧縮ツールを準備できませんでした。詳細はログを確認してください。",
+    "statusUnavailable": "ツールの状態を確認できませんでした。もう一度お試しください。",
+    "retry": "再試行",
+    "exit": "終了",
+    "showLogs": "ログを表示",
+    "logOpenFailed": "ログファイルを開けませんでした。",
+    "onlyOnce": "この処理は初回のみ行われます。"
+  },
+  "settings": {
+    "general": {
+      "startup": {
+        "title": "起動",
+        "changeFailed": "設定を変更できませんでした。",
+        "openAtLogin": {
+          "title": "ログイン時に開く",
+          "description": "コンピュータにログインしたときに CompressO を自動的に開きます。"
+        },
+        "needsApproval": {
+          "title": "システム設定でオフになっています",
+          "description": "CompressO はログイン時に開くことを許可されていません。システム設定の「一般」>「ログイン項目」で許可してください。",
+          "button": "ログイン項目を開く"
+        },
+        "openInTrayOnly": {
+          "title_macos": "メニューバーのみで開く",
+          "title_windows": "システムトレイのみで開く",
+          "description_macos": "ログイン時に開いたときはメインウインドウを表示しません。メディアは引き続きメニューバーから圧縮できます。",
+          "description_windows": "ログイン時に開いたときはメインウインドウを表示しません。メディアは引き続きシステムトレイから圧縮できます。",
+          "needsTrayIcon_macos": "アプリはメニューバーから開くため、この機能を使うには「<setting>メニューバーにアイコンを表示</setting>」をオンにしてください。",
+          "needsTrayIcon_windows": "アプリはシステムトレイから開くため、この機能を使うには「<setting>システムトレイにアイコンを表示</setting>」をオンにしてください。"
+        }
+      },
+      "appearance": {
+        "title": "外観",
+        "language": {
+          "title": "言語",
+          "description": "アプリの言語です。"
+        },
+        "uiScale": {
+          "title": "画面の表示倍率",
+          "description": "テキストや操作ボタンの大きさを調整します。",
+          "automatic": "自動"
+        },
+        "theme": {
+          "title": "テーマ",
+          "description": "システムに合わせるか、常にライトまたはダークを使用します。"
+        },
+        "accentColor": {
+          "title": "アクセントカラー",
+          "description": "ボタン、ハイライト、進行状況に使われる色です。"
+        },
+        "tintedWindow": {
+          "title": "色付きウインドウ",
+          "description": "ウインドウの背景からデスクトップがやわらかく透けて見えるようにします。"
+        },
+        "tintOpacity": {
+          "title": "色付けの不透明度",
+          "description": "デスクトップがどの程度透けて見えるかです。値が小さいほど多く透けます。"
+        }
+      },
+      "tray": {
+        "title_macos": "メニューバー",
+        "title_windows": "システムトレイ",
+        "showIcon": {
+          "title_macos": "メニューバーにアイコンを表示",
+          "title_windows": "システムトレイにアイコンを表示",
+          "description_macos": "CompressO のアイコン、圧縮の進行状況、ドロップゾーンをメニューバーに表示します。",
+          "description_linux": "対応するデスクトップでは、システムトレイにドロップゾーンを表示し、メインウィンドウを閉じても CompressO を実行し続けます。",
+          "description_windows": "CompressO のアイコン、圧縮の進行状況、ドロップゾーンをシステムトレイに表示します。",
+          "locked": "ドロップゾーンのメディアを圧縮中です。完了または停止後にオフにできます。"
+        }
+      },
+      "preview": {
+        "title": "プレビュー",
+        "videoPreviews": {
+          "title": "ビデオのプレビュー",
+          "description": "アプリ内でビデオを再生します。一部の Linux システムではビデオがうまく再生されないため、デフォルトでは代わりに静止画が表示されます。変更は再起動後に適用されます。"
+        },
+        "restart": "再起動"
+      },
+      "performance": {
+        "title": "パフォーマンス",
+        "hardwareAcceleration": {
+          "title": "ハードウェアアクセラレーションを使用",
+          "description": "ハードウェアアクセラレーションでビデオをより速く圧縮します（ファイルがやや大きくなる場合があります）",
+          "unavailable": "このコンピュータではハードウェアアクセラレーションを利用できません。"
+        },
+        "retryTargetSizeOnCpu": {
+          "title": "アクセラレーションなしで目標サイズに合わせる",
+          "description": "「目標サイズ」にのみ適用されます。動画が目標サイズに届かない場合、ハードウェアアクセラレーションなしで再圧縮します。時間はかかりますが、サイズにより近くなります。"
+        },
+        "cpuThreadLimit": {
+          "title": "CPUコアの上限",
+          "description": "CPUでのエンコード時にFFmpegが使用するCPUコア数を制限します。デフォルトではすべてのコアを使用します。",
+          "all": "すべて",
+          "cores_other": "{{count}}",
+          "cores_one": "{{count}}"
+        }
+      },
+      "sleep": {
+        "title": "スリープ",
+        "preventSleep": {
+          "title": "圧縮中はスリープしない",
+          "description": "圧縮が完了するまでコンピュータをスリープさせません。画面は引き続きオフになることがあります。蓋を閉じるとスリープします。"
+        },
+        "keepScreenOn": {
+          "title": "画面をオンのままにする",
+          "description": "圧縮中は画面がオフにならないようにもします。"
+        }
+      },
+      "sound": {
+        "audioWaveforms": {
+          "title": "音声波形",
+          "description": "音声プレビューをアニメーション表示し、音声と動画のタイムラインに波形を表示します。"
+        },
+        "title": "サウンド",
+        "completionSound": {
+          "title": "完了サウンド",
+          "description": "圧縮が完了したときにサウンドを再生します。"
+        }
+      },
+      "troubleshooting": {
+        "title": "トラブルシューティング",
+        "logFiles": {
+          "title": "ログファイル",
+          "description": "アプリの動作の記録で、問題の原因の特定に役立ちます。問題を報告する際に添付してください。圧縮したファイルの名前が含まれます。",
+          "button": "ログファイルを表示",
+          "failed": "ログファイルを表示できませんでした。"
+        }
+      }
+    },
+    "presets": {
+      "copyName": "{{name}} のコピー",
+      "isDefault_video": "新しいビデオのデフォルトです。選択すると代わりに「標準」プリセットを使用します。",
+      "isDefault_image": "新しい画像のデフォルトです。選択すると代わりに「標準」プリセットを使用します。",
+      "isDefault_audio": "新しいオーディオファイルのデフォルトです。選択すると代わりに「標準」プリセットを使用します。",
+      "setDefault_video": "新しいビデオのデフォルトに設定",
+      "setDefault_image": "新しい画像のデフォルトに設定",
+      "setDefault_audio": "新しいオーディオファイルのデフォルトに設定",
+      "name": "プリセット名",
+      "moveUp": "上へ移動",
+      "moveDown": "下へ移動",
+      "duplicate": "複製",
+      "delete": "プリセットを削除",
+      "empty_video": "ビデオのプリセットはまだありません。ビデオの設定を調整し、「プリセット」メニューの横にあるプラスボタンを選択すると、プリセットとして保存できます。",
+      "empty_image": "画像のプリセットはまだありません。画像の設定を調整し、「プリセット」メニューの横にあるプラスボタンを選択すると、プリセットとして保存できます。",
+      "empty_audio": "オーディオのプリセットはまだありません。オーディオファイルの設定を調整し、「プリセット」メニューの横にあるプラスボタンを選択すると、プリセットとして保存できます。",
+      "mediaType": "メディアの種類",
+      "standardOutput": "保存場所とファイル名の付け方は「<setting>出力</setting>」で設定します。",
+      "cannotDeleteStandard": "標準プリセットは削除できません。",
+      "newFromContract": "コントラクトから作成",
+      "isDefault_document": "新しいドキュメントの既定値です。選択すると代わりに標準のプリセットを使用します。",
+      "setDefault_document": "新しいドキュメントの既定に設定",
+      "empty_document": "ドキュメントのプリセットはまだありません。ドキュメントの設定を調整し、プリセットメニューの横の＋ボタンを選択してプリセットとして保存してください。"
+    },
+    "dropZone": {
+      "turnOnTrayIcon_macos": "ドロップゾーンはメニューバーにあります。先に「一般」で「<setting>メニューバーにアイコンを表示</setting>」をオンにしてください。",
+      "turnOnTrayIcon_windows": "ドロップゾーンはシステムトレイにあります。先に「一般」で「<setting>システムトレイにアイコンを表示</setting>」をオンにしてください。",
+      "compression": {
+        "title": "圧縮",
+        "autoCompress": {
+          "title": "自動的に圧縮",
+          "description": "ドロップゾーンに追加されたメディアをすぐに 1 つずつ圧縮し、そのプリセットの保存場所に保存します。",
+          "needsSaveLocation": "圧縮したメディアを確認なしで保存できるよう、「<setting>出力</setting>」またはドロップゾーンのプリセットで「毎回確認する」以外の保存場所を選択してください。"
+        }
+      },
+      "preset": {
+        "title_video": "ビデオのプリセット",
+        "title_image": "画像のプリセット",
+        "title_audio": "オーディオのプリセット",
+        "description_video": "ビデオに使用する設定です。",
+        "description_image": "画像に使用する設定です。",
+        "description_audio": "オーディオファイルに使用する設定です。",
+        "title_document": "ドキュメントのプリセット",
+        "description_document": "ドキュメントに使用する設定です。"
+      },
+      "clipboard": {
+        "title": "クリップボード",
+        "watch": {
+          "title": "クリップボードを監視",
+          "description_macos": "コピーしたメディア（ファイルやブラウザの画像など）をメニューバーのドロップゾーンに追加します。",
+          "description_windows": "コピーしたメディア（ファイルやブラウザの画像など）をシステムトレイのドロップゾーンに追加します。"
+        }
+      },
+      "watchedFolders": {
+        "add": {
+          "title": "フォルダを監視",
+          "description": "これらのフォルダに追加された新しいメディア（画面収録やダウンロードなど）は自動で圧縮されます。",
+          "button": "フォルダを追加",
+          "dialogTitle": "監視するフォルダを選択してください。",
+          "alreadyWatched": "このフォルダは既に監視されています。",
+          "description_linux": "CompressO が開いている間、これらのフォルダに追加された新しいメディア（画面収録やダウンロードなど）は自動で圧縮されます。"
+        },
+        "watch": "{{name}} を監視",
+        "missing": "フォルダーが存在しないため、監視していません。",
+        "needsSaveLocation": "メディアを確認なしで保存できるよう、「<setting>出力</setting>」またはこのフォルダのプリセットで「毎回確認する」以外の保存場所を選択してください。現在は監視されていません。",
+        "presetAsks": "保存場所が「毎回確認する」になっています。このフォルダを監視できるよう、「<setting>出力</setting>」またはこのプリセットで別の保存場所を選択してください。",
+        "stillMissing": "フォルダーがまだ存在しません。監視をオンにする前に作成し直してください。",
+        "checkFailed": "フォルダーの存在を確認できませんでした。もう一度お試しください。",
+        "remove": "監視を停止",
+        "preset_video": "ビデオ",
+        "preset_image": "画像",
+        "preset_audio": "オーディオ",
+        "preset_document": "ドキュメント"
+      }
+    },
+    "output": {
+      "saving": {
+        "title": "保存",
+        "location": {
+          "option_ask": "毎回確認する",
+          "option_fixedFolder": "固定フォルダ",
+          "option_sameFolder": "元のファイルと同じフォルダ",
+          "title": "保存場所",
+          "description_ask": "圧縮のたびに保存先を選択します。",
+          "description_fixedFolder": "圧縮のたびに、選択したフォルダに自動的に保存します。",
+          "description_sameFolder": "元のファイルと同じフォルダに自動的に保存します。"
+        },
+        "folder": {
+          "none": "フォルダが選択されていません",
+          "change": "変更",
+          "dialogTitle": "圧縮したメディアの保存先フォルダを選択してください。",
+          "title": "フォルダ"
+        },
+        "preserveFolders": {
+          "title": "フォルダ構造を維持",
+          "description": "保存時に元のフォルダ構成を維持します。"
+        },
+        "skipLarger": {
+          "title": "大きくなった出力をスキップ",
+          "description": "圧縮後のメディアが元のファイルより大きい場合は保存しません。"
+        },
+        "replaceOriginal": {
+          "title": "元のファイルをゴミ箱に移動",
+          "description": "すべての出力を保存した後、名前、形式、フォルダが異なる場合も元のファイルをゴミ箱に移動します。結合時は元のファイルを保持します。",
+          "description_windows": "すべての出力を保存した後、名前、形式、フォルダが異なる場合も元のファイルをごみ箱に移動します。結合時は元のファイルを保持します。",
+          "confirm": "この設定はすべての出力先とファイル名に適用されるようになりました。有効にしますか？",
+          "trashed": "元のファイルはゴミ箱に移動されました。",
+          "failed": "元のファイルをゴミ箱に移動できませんでした。ファイルを確認してください。"
+        },
+        "prefix": {
+          "title": "ファイル名の付け方",
+          "placeholder": "元の名前を保持",
+          "description": "{name}、{date}、{time}、{preset} などのトークンを使った保存ファイル名のテンプレートです。元の名前のままにする場合は空のままにしてください。",
+          "preview": "例: {{example}}"
+        },
+        "appliesTo": "これらは標準プリセットにのみ適用されます。",
+        "allowLargeImages": {
+          "title": "非常に大きな画像を許可",
+          "description": "200メガピクセルを超える画像を圧縮する際の高メモリ確認をスキップします。"
+        }
+      },
+      "clipboard": {
+        "title": "クリップボード",
+        "copyOutput": {
+          "title": "出力をクリップボードにコピー",
+          "description": "圧縮のたびに圧縮後のメディアをクリップボードにコピーし、すぐにペーストできるようにします。"
+        },
+        "includeBatch": {
+          "title": "一括圧縮の出力も含める",
+          "description": "複数のファイルをまとめて圧縮した場合もコピーします。"
+        }
+      },
+      "storage": {
+        "title": "ストレージ",
+        "clearCache": {
+          "title": "キャッシュを消去",
+          "confirm": "今すぐ消去",
+          "description": "一時ファイルを削除して空き容量を増やします。保存したファイルには影響しません。",
+          "mediaOpen": "作業中のメディアはキャッシュを使用しているため、先に閉じてください。",
+          "cleared": "すべてのキャッシュを消去しました。",
+          "failed": "キャッシュの消去中に問題が発生しました。"
+        }
+      },
+      "savedFiles": {
+        "title": "保存されたファイル"
+      }
+    },
+    "open": "設定を開く",
+    "search": {
+      "label": "設定を検索",
+      "results": "検索結果",
+      "noResults": "設定が見つかりません。"
+    },
+    "groups": {
+      "settings": "設定",
+      "app": "CompressO"
+    },
+    "pages": {
+      "general": "一般",
+      "output": "出力",
+      "presets": "プリセット",
+      "dropZone": "ドロップゾーン",
+      "about": "情報",
+      "credits": "クレジット",
+      "watchedFolders": "フォルダ監視",
+      "history": "履歴",
+      "commandLine": "CLI と AI エージェント"
+    },
+    "about": {
+      "updateAvailable": "アップデートがあります",
+      "tagline": "あらゆる画像やビデオを小さなサイズに圧縮します。",
+      "version": "バージョン {{version}}",
+      "newVersion": "バージョン {{version}} が利用可能です。アップデート後にアプリを再起動すると使用できます。",
+      "upToDate": "最新バージョンを使用しています。",
+      "checkDescription": "CompressO の新しいバージョンがあるかどうかを確認します。",
+      "updateNow": "今すぐアップデート",
+      "checkForUpdates": "アップデートを確認",
+      "website": {
+        "title": "Web サイト",
+        "description": "ダウンロード、機能、ドキュメント。"
+      },
+      "openSource": {
+        "title": "無料かつオープンソース",
+        "license": "AGPL-3.0 ライセンス"
+      },
+      "madeBy": "<link>Code For Real⚡</link> が <heart></heart> を込めて公開開発",
+      "releaseNotes": "リリースノート",
+      "releaseNotesOnline": {
+        "title": "バージョン {{version}} の新機能を見る",
+        "description": "ここではリリースノートを読み込めませんでした。",
+        "view": "オンラインで見る"
+      },
+      "changelog": {
+        "title": "変更履歴",
+        "description": "CompressO の各バージョンの新機能。",
+        "view": "変更履歴を見る"
+      },
+      "inPublicBy": "Code For Real ⚡ によって公開開発",
+      "madeWith": "使用技術"
+    },
+    "credits": {
+      "tools": {
+        "title": "オープンソースツール",
+        "description": "CompressO は、これらの素晴らしいオープンソースのツールとライブラリなしには実現できませんでした。"
+      },
+      "license": "{{license}} ライセンス",
+      "notices": {
+        "title": "サードパーティに関する通知",
+        "description": "サードパーティの通知とライセンスの全文です。",
+        "view": "表示"
+      }
+    },
+    "watchedFolders": {
+      "folders": "フォルダ",
+      "openFailed": "フォルダを開けませんでした。移動または削除された可能性があります。"
+    },
+    "history": {
+      "clear": "履歴を消去",
+      "clearConfirm": "すべての記録を消去",
+      "clearFailed": "履歴を消去できませんでした。",
+      "search": "名前、フォルダ、プリセットで検索",
+      "empty": "圧縮したメディアがここに表示されます。",
+      "noResults": "検索に一致する圧縮はありません。",
+      "source_main": "メインウインドウ",
+      "source_dropZone": "ドロップゾーン",
+      "source_watchedFolder": "監視フォルダ {{name}}",
+      "source_commandLine": "CLI",
+      "original": "元のファイル",
+      "output": "出力",
+      "missing": "このファイルは移動または削除されました。",
+      "missingOriginal": "元のファイルは移動または削除されました。",
+      "notSaved": "この出力は保存されていません。",
+      "fileCount": "ファイル：{{count}}",
+      "pageOutputs_one": "{{count}} ページ",
+      "pageOutputs_other": "{{count}} ページ",
+      "showFiles": "{{name}} のファイルを表示",
+      "hideFiles": "{{name}} のファイルを隠す",
+      "stats": {
+        "saved": "節約した容量",
+        "files": "圧縮したファイル",
+        "original": "元のサイズ",
+        "output": "圧縮後のサイズ",
+        "reduction": "平均削減率"
+      },
+      "reopen": "再度開く",
+      "reopenWithSettings": "同じ設定で開く",
+      "reopened": "保存された圧縮設定で開きました。",
+      "cannotReopenWhileCompressing": "履歴から再度開く前に、現在の圧縮が完了するまでお待ちください。",
+      "cannotReopenUnsaved": "履歴から再度開く前に、現在の圧縮済みメディアを保存または破棄してください。"
+    },
+    "commandLine": {
+      "terminal": {
+        "title": "ターミナル",
+        "command": {
+          "title": "ターミナルコマンド",
+          "description_macos": "プリセットと出力設定を使い、ターミナルから compresso コマンドでメディアを圧縮します。インストール時にパスワードの入力を求められます。",
+          "description_windows": "プリセットと出力設定を使い、ターミナルから compresso コマンドでメディアを圧縮します。",
+          "description_linux": "プリセットと出力設定を使い、ターミナルから compresso コマンドでメディアを圧縮します。",
+          "status_installed": "インストール済みです。使用するには新しいターミナルウインドウを開いてください。",
+          "status_notInstalled": "インストールされていません。",
+          "status_broken": "移動または削除された CompressO を参照しています。もう一度インストールしてください。",
+          "status_unavailable": "このバージョンの CompressO には含まれていません。",
+          "install": "インストール",
+          "remove": "削除",
+          "installFailed": "コマンドをインストールできませんでした。",
+          "removeFailed": "コマンドを削除できませんでした。"
+        },
+        "usage": {
+          "title": "使い方",
+          "description": "コマンドの後にファイルまたはフォルダを指定します。プリセットを選ばない場合、メディアはデフォルトのプリセットで圧縮されます。すべてのオプションを見るには compresso --help を実行してください。"
+        },
+        "examples": {
+          "title": "例を見る",
+          "one": "1 つのファイルをそのメディアの種類のデフォルトプリセットで圧縮し、そのプリセットの保存先に保存します。",
+          "several": "複数のファイルやフォルダをまとめて圧縮します。フォルダはアプリにドロップしたときと同じように読み込まれます。",
+          "preset": "ビデオ用のプリセットを名前で指定します。スペースを含む名前は引用符で囲んでください。",
+          "presets": "メディアの種類ごとにプリセットを選びます。指定のない種類はデフォルトのプリセットを使います。",
+          "singlePreset": "1 つのファイルでは、メディアの種類に関係なく --preset= でプリセットを選べます。",
+          "outputFolder": "プリセットの保存先ではなく、このフォルダに保存します。保存先を毎回確認するプリセットでは必須です。",
+          "outputFile": "1 つのファイルをこの名前で保存します。拡張子が異なる場合は、その形式に変換されます。",
+          "audioOnly": "ビデオの音声だけをオーディオファイルとして残します。",
+          "flatten": "中のフォルダを作らずに、すべてのファイルをフォルダに直接保存します。",
+          "template": "このコマンドに限り、テンプレート（{name}、{date}、{time}、{preset} に対応）を使って保存ファイル名を付けます。",
+          "prefix": "このコマンドに限り、保存するファイル名の先頭に文字を追加します。",
+          "skipLarger": "元のファイルより大きくなった出力は保存しません。",
+          "replace": "出力の名前と形式が同じ場合に元のファイルを置き換えます。元のファイルはゴミ箱に移動します。",
+          "replaceWindows": "出力の名前と形式が同じ場合に元のファイルを置き換えます。元のファイルはごみ箱に移動します。",
+          "hardware": "このコマンドに限り、ハードウェアアクセラレーションでビデオをすばやく圧縮します。",
+          "targetSize": "ハードウェアアクセラレーション使用時、目標サイズに届かなかったビデオをアクセラレーションなしで圧縮し直します。",
+          "dryRun": "圧縮せずに、ファイル、そのプリセット、保存先を一覧表示します。",
+          "json": "スクリプトや AI エージェント向けに、結果を JSON で出力します。",
+          "quiet": "エラーだけを出力します。",
+          "list": "プリセットを、メディアの種類ごとのデフォルトと合わせて一覧表示します。",
+          "help": "すべてのオプションと終了コードを表示します。",
+          "contractFile": "ワンショットの CompressO JSON コントラクトファイルでメディアを圧縮します（metadata.set、thumbnail、subtitles に対応）。",
+          "contractStdin": "標準入力からワンショット JSON コントラクトを読み込みます。",
+          "contractSchema": "動画・画像・音声コントラクトの JSON スキーマを出力します。",
+          "contractValidate": "メディアの圧縮やプリセット保存を行わずに JSON コントラクトファイルを検証します。",
+          "presetGet": "保存済みプリセットを JSON コントラクトとして書き出します。",
+          "presetCreate": "JSON コントラクトファイルからアプリに新しいプリセットを作成します。",
+          "presetUpdate": "JSON コントラクトの部分的なフィールドで既存のプリセットを更新します。",
+          "cpuThreads": "この圧縮のみ CPU スレッド数を制限します（0 で利用可能な全スレッドを使用）。",
+          "capabilities": "アプリ版、利用可能な CPU スレッド、ハードウェアエンコーダ、ツール、ログパスを表示します。",
+          "inspect": "圧縮せずに解像度・コーデック・ストリーム・ダイナミックレンジ・EXIF を調査します。",
+          "cacheClear": "圧縮中や開いているメディアがないときに一時キャッシュを削除します。",
+          "history": "CompressO に記録された最近の圧縮履歴を表示します（history clear で消去）。",
+          "queue": "ドロップ／監視キューの状態確認や操作を行います（list, pause, resume, clear, cancel）。",
+          "logs": "現在のログファイルのパスと最近のログ行を表示します。",
+          "about": "CompressO のバージョン・ライセンス・作成者・Web/変更履歴/GitHub リンク・クレジットを表示します。"
+        }
+      },
+      "agents": {
+        "title": "AI エージェント",
+        "mcp": {
+          "title": "MCP サーバー",
+          "description": "Claude などの AI エージェントが、あなたのプリセットでメディアを圧縮できます。このサーバーをエージェントの MCP 設定に追加してください。"
+        }
+      }
+    }
+  },
+  "common": {
+    "sameFormatAsInput": "入力と同じフォーマット",
+    "lossless": "ロスレス",
+    "mono": "モノラル",
+    "stereo": "ステレオ",
+    "kbps": "{{value}} kbps",
+    "delete": "削除",
+    "cancel": "キャンセル",
+    "save": "保存",
+    "sizeChange": "{{from}} → {{to}}",
+    "showInFileManager": "エクスプローラーで表示",
+    "showNameInFileManager": "{{name}} をエクスプローラーで表示",
+    "copied": "クリップボードにコピーしました。",
+    "copy": "コピー",
+    "close": "閉じる",
+    "reset": "リセット",
+    "apply": "適用",
+    "yes": "はい",
+    "edit": "編集",
+    "decrease": "減らす",
+    "increase": "増やす",
+    "back": "戻る",
+    "chooseFolder": "フォルダを選択",
+    "openInViewer": "ビューアで開く",
+    "loading": "読み込み中…"
+  },
+  "presets": {
+    "standard": "標準",
+    "defaultChoice": "デフォルト（{{name}}）",
+    "summary": {
+      "rotated": "{{degrees}}° 回転",
+      "flipped": "反転",
+      "cropped": "{{aspectRatio}} に切り取り",
+      "voiceDenoised": "音声ノイズ除去済み",
+      "quality": "品質 {{value}}%",
+      "resolution": "長辺 {{size}} px",
+      "fps": "{{fps}} FPS",
+      "speed": "{{speed}} 倍速",
+      "audioRemoved": "オーディオを削除",
+      "volume": "音量 {{value}}%",
+      "audioCodec": "{{codec}} オーディオ",
+      "metadataRemoved": "メタデータを削除",
+      "metadataKept": "メタデータを保持",
+      "svgScale": "SVG 拡大率 {{scale}} 倍",
+      "customSvg": "カスタム SVG 変換",
+      "targetSize": "目標サイズ {{size}} MB",
+      "targetSizeImage": "目標サイズ {{size}}",
+      "dpi": "{{dpi}} DPI"
+    },
+    "save": {
+      "title_video": "ビデオのプリセットを保存",
+      "title_image": "画像のプリセットを保存",
+      "title_audio": "オーディオのプリセットを保存",
+      "name": "名前",
+      "placeholder_video": "例：Web 1080p",
+      "placeholder_image": "例：Web",
+      "placeholder_audio": "例：ポッドキャスト",
+      "nameTaken": "この名前のプリセットはすでに存在します。",
+      "hint": "プリセットの名前変更、並べ替え、削除は「設定」の「<setting>プリセット</setting>」で行えます。",
+      "title_document": "ドキュメントのプリセットを保存",
+      "placeholder_document": "例: 電子書籍 150 DPI"
+    },
+    "updated": "プリセット「{{name}}」をアップデートしました。",
+    "saved": "プリセット「{{name}}」を保存しました。",
+    "revertFailed": "設定を元に戻せませんでした。",
+    "applyFailed": "プリセットを適用できませんでした。",
+    "label": "プリセット：",
+    "update": "「{{name}}」をアップデート",
+    "saveAsNew": "新しいプリセットとして保存",
+    "revert": "プリセットに戻す",
+    "output": {
+      "location": "保存場所",
+      "followStandard": "標準プリセットと同じ",
+      "templatePlaceholder": "全体設定のテンプレートを使用",
+      "template": "ファイル名"
+    },
+    "newFromContract": "コントラクトから新規作成",
+    "duplicateName": "この名前のプリセットはすでに存在します。",
+    "updatePreset": "プリセットを更新",
+    "deleted": "プリセットを削除しました"
+  },
+  "dropZone": {
+    "unsupportedType": "このファイルの種類には対応していません。",
+    "unsupportedSkipped": "対応していないファイルはスキップされました。",
+    "addFailed": "メディアを追加できませんでした。",
+    "openFailed": "CompressO を開けませんでした。",
+    "quitFailed": "CompressO を終了できませんでした。",
+    "pin": "固定",
+    "unpin": "固定を解除",
+    "openApp": "アプリを開く",
+    "openAppCompressing": "アプリを開く（圧縮中 {{progress}}%）",
+    "openAppPaused": "アプリを開く（{{progress}}% で一時停止中）",
+    "quitApp": "アプリを終了",
+    "release": "離すとメディアを追加します",
+    "dropToCompress": "圧縮するメディアをここにドロップまたはペースト",
+    "dropToStore": "保管するメディアをここにドロップまたはペースト",
+    "mediaTypes": "ビデオ、画像、フォルダ…",
+    "itemsReady_other": "{{count}} 項目の準備完了",
+    "discardAll": "すべて破棄",
+    "remove": "{{name}} を削除",
+    "storedBusy": "保管しました。アプリを開くと、現在のメディアの後に圧縮されます。",
+    "storedIdle": "さらにメディアをドロップするか、アプリを開いて圧縮を開始してください。",
+    "needsSaveLocation": "圧縮したメディアを確認なしで保存できるよう、「設定」の「<setting>出力</setting>」またはドロップゾーンのプリセットで保存場所を選択してください。",
+    "itemsReady_one": "{{count}} 項目の準備完了",
+    "startCompression": "圧縮を開始"
+  },
+  "queue": {
+    "notSavedLarger": "元のファイルより大きいため保存しませんでした。",
+    "noSaveLocation": "「設定」でそのプリセットの保存場所を選択してください。",
+    "chooseSaveLocation": "保存場所を選択",
+    "saveFailed": "圧縮したメディアを保存できませんでした。",
+    "compressFailed": "メディアを圧縮できませんでした。",
+    "fromCommandLine": "CLI から追加",
+    "commandLine": "CLI",
+    "summary": {
+      "cancelledAndFailed": "{{cancelled}}、{{failed}}",
+      "cancelled_other": "{{count}} 件キャンセル",
+      "failed_other": "{{count}} 件は圧縮できませんでした",
+      "complete": "圧縮が完了しました",
+      "pausing": "{{position}}/{{total}} の後に一時停止",
+      "paused_other": "一時停止中、{{count}} 件待機中",
+      "compressing": "圧縮中 {{position}}/{{total}}",
+      "waiting_other": "{{count}} 件待機中",
+      "cancelled_one": "{{count}} 件キャンセル",
+      "failed_one": "{{count}} 件は圧縮できませんでした",
+      "paused_one": "一時停止中、{{count}} 件待機中",
+      "waiting_one": "{{count}} 件待機中",
+      "cancelled": "{{count}} 件キャンセル",
+      "failed": "{{count}} 件失敗",
+      "paused": "一時停止中（{{count}}）",
+      "waiting": "待機中（{{count}}）"
+    },
+    "compressingName": "{{name}} を圧縮中",
+    "status": {
+      "waiting": "待機中",
+      "cancelled": "キャンセル済み",
+      "done": "完了",
+      "failed": "失敗",
+      "smaller": "{{value}}% 縮小"
+    },
+    "tryAgain": "再試行",
+    "tryNameAgain": "{{name}} を再試行",
+    "resume": "再開",
+    "pause": "一時停止",
+    "pauseAfterCurrent": "現在のファイルの後に一時停止",
+    "stop": "停止",
+    "clear": "クリア",
+    "stopAndCancel": "圧縮を停止し、待機中のメディアをキャンセル",
+    "clearFinished": "完了したメディアをクリア",
+    "stopCompression": "圧縮を停止",
+    "clearAll": "すべてクリア",
+    "collapse": "折りたたむ",
+    "showDropZone": "ドロップゾーンを表示",
+    "filesCompressed_other": "{{count}} 個のファイルを圧縮しました",
+    "accessDenied": "このファイルを開く権限がありません。システム設定でアクセスを許可してください。",
+    "fromWatchedFolder": "監視フォルダ {{name}} から",
+    "compressAgain": "もう一度圧縮",
+    "compressNameAgain": "{{name}} をもう一度圧縮",
+    "filesCompressed_one": "{{count}} 個のファイルを圧縮しました",
+    "filesCompressed": "{{count}} 件を圧縮",
+    "retryUnprocessed": "未処理分を再試行"
+  },
+  "subtitles": {
+    "unknownLanguage": "不明",
+    "selectFile": "字幕ファイルを選択（SRT）",
+    "selectFailed": "字幕ファイルを選択できませんでした。",
+    "title": "字幕",
+    "preserveExisting": "既存の字幕を保持",
+    "untitled": "字幕 {{number}}",
+    "language": "言語",
+    "add": "字幕を追加",
+    "unsupported": "{{container}} はソフト字幕に対応していません",
+    "languages": {
+      "afr": "アフリカーンス語",
+      "sqi": "アルバニア語",
+      "amh": "アムハラ語",
+      "ara": "アラビア語",
+      "hye": "アルメニア語",
+      "asm": "アッサム語",
+      "aze": "アゼルバイジャン語",
+      "bam": "バンバラ語",
+      "ben": "ベンガル語",
+      "bul": "ブルガリア語",
+      "bur": "ミャンマー語",
+      "cat": "カタロニア語",
+      "ceb": "セブアノ語",
+      "ces": "チェコ語",
+      "chi": "中国語",
+      "zul": "ズールー語",
+      "yor": "ヨルバ語",
+      "xho": "コサ語",
+      "wol": "ウォロフ語",
+      "wel": "ウェールズ語",
+      "uzb": "ウズベク語",
+      "ukr": "ウクライナ語",
+      "tur": "トルコ語",
+      "tmh": "タマシェク語",
+      "tgl": "フィリピノ語",
+      "taj": "タジク語",
+      "tam": "タミル語",
+      "tel": "テルグ語",
+      "tha": "タイ語",
+      "tir": "ティグリニア語",
+      "ton": "トンガ語",
+      "tsn": "ツワナ語",
+      "tso": "ツォンガ語",
+      "tuk": "トルクメン語",
+      "twi": "アカン語",
+      "sag": "サンゴ語",
+      "san": "サンスクリット語",
+      "sin": "シンハラ語",
+      "slk": "スロバキア語",
+      "slv": "スロベニア語",
+      "sme": "北サーミ語",
+      "smo": "サモア語",
+      "sna": "ショナ語",
+      "snd": "シンド語",
+      "som": "ソマリ語",
+      "sot": "南部ソト語",
+      "spa": "スペイン語",
+      "srp": "セルビア語",
+      "swa": "スワヒリ語",
+      "swe": "スウェーデン語",
+      "rus": "ロシア語",
+      "ron": "ルーマニア語",
+      "run": "ルンディ語",
+      "que": "ケチュア語",
+      "pus": "パシュトゥー語",
+      "pan": "パンジャブ語",
+      "pol": "ポーランド語",
+      "por": "ポルトガル語",
+      "pra": "プラークリット",
+      "pes": "ペルシア語",
+      "oci": "オック語",
+      "ori": "オディア語",
+      "nya": "ニャンジャ語",
+      "nep": "ネパール語",
+      "nld": "オランダ語",
+      "nor": "ノルウェー語",
+      "nno": "ノルウェー語(ニーノシュク)",
+      "mar": "マラーティー語",
+      "mkd": "マケドニア語",
+      "mal": "マラヤーラム語",
+      "mon": "モンゴル語",
+      "mlt": "マルタ語",
+      "msa": "マレー語",
+      "lao": "ラオ語",
+      "lat": "ラテン語",
+      "lav": "ラトビア語",
+      "lin": "リンガラ語",
+      "lit": "リトアニア語",
+      "lub": "ルバ・カタンガ語",
+      "lug": "ガンダ語",
+      "kur": "クルド語",
+      "kan": "カンナダ語",
+      "kor": "韓国語",
+      "kau": "カヌリ語",
+      "kaz": "カザフ語",
+      "khm": "クメール語",
+      "kik": "キクユ語",
+      "kin": "キニアルワンダ語",
+      "kir": "キルギス語",
+      "kom": "コミ語",
+      "kon": "コンゴ語",
+      "jpn": "日本語",
+      "jav": "ジャワ語",
+      "ibo": "イボ語",
+      "ido": "イド語",
+      "ind": "インドネシア語",
+      "ina": "インターリングア",
+      "ile": "インターリング",
+      "iku": "イヌクティトット語",
+      "ipk": "イヌピアック語",
+      "gle": "アイルランド語",
+      "ita": "イタリア語",
+      "jpr": "ユダヤ・ペルシア語",
+      "geo": "ジョージア語",
+      "deu": "ドイツ語",
+      "grn": "グアラニー語",
+      "guj": "グジャラート語",
+      "gla": "スコットランド・ゲール語",
+      "fra": "フランス語",
+      "fin": "フィンランド語",
+      "fao": "フェロー語",
+      "fas": "ペルシア語 (Farsi)",
+      "fij": "フィジー語",
+      "est": "エストニア語",
+      "eus": "バスク語",
+      "ewe": "エウェ語",
+      "dzo": "ゾンカ語",
+      "eng": "英語",
+      "ell": "ギリシャ語",
+      "dan": "デンマーク語",
+      "dak": "ダコタ語",
+      "cze": "チェコ語",
+      "crh": "クリミア・タタール語",
+      "hrv": "クロアチア語",
+      "hun": "ハンガリー語",
+      "hat": "ハイチ・クレオール語",
+      "hau": "ハウサ語",
+      "heb": "ヘブライ語",
+      "her": "ヘレロ語",
+      "hin": "ヒンディー語",
+      "hmo": "ヒリモツ語",
+      "hil": "ヒリガイノン語",
+      "isl": "アイスランド語",
+      "iii": "四川イ語",
+      "kal": "グリーンランド語",
+      "kas": "カシミール語",
+      "kua": "クワニャマ語",
+      "lim": "リンブルフ語",
+      "ltz": "ルクセンブルク語",
+      "luo": "ルオ語"
+    }
+  },
+  "mediaInfo": {
+    "videoInformation": "ビデオ情報",
+    "fullPath": "フルパス",
+    "formatName": "フォーマット名",
+    "format": "フォーマット",
+    "duration": "長さ",
+    "size": "サイズ",
+    "bitrate": "ビットレート",
+    "totalStreams": "ストリーム数",
+    "codec": "コーデック",
+    "profile": "プロファイル",
+    "width": "幅",
+    "height": "高さ",
+    "codedWidth": "符号化幅",
+    "codedHeight": "符号化高さ",
+    "frameRate": "フレームレート",
+    "avgFrameRate": "平均フレームレート",
+    "pixelFormat": "ピクセルフォーマット",
+    "colorSpace": "色空間",
+    "colorRange": "色範囲",
+    "colorPrimaries": "色域",
+    "colorTransfer": "伝達特性",
+    "chromaLocation": "クロマ位置",
+    "totalFrames": "総フレーム数",
+    "referenceFrames": "参照フレーム",
+    "gopSize": "GOP サイズ",
+    "codecLevel": "コーデックレベル",
+    "fieldOrder": "フィールド順序",
+    "timeBase": "タイムベース",
+    "rotation": "回転",
+    "channels": "チャンネル",
+    "channelLayout": "チャンネルレイアウト",
+    "sampleRate": "サンプルレート",
+    "sampleFormat": "サンプルフォーマット",
+    "bitsPerSample": "サンプルあたりのビット数",
+    "metadataTags": "メタデータタグ",
+    "subtitleFormat": "字幕フォーマット",
+    "language": "言語",
+    "title": "タイトル",
+    "disposition": "用途",
+    "start": "開始",
+    "end": "終了",
+    "imageInformation": "画像情報",
+    "fileName": "ファイル名",
+    "mimeType": "MIME タイプ",
+    "aspectRatio": "縦横比",
+    "orientation": "向き",
+    "dpi": "DPI",
+    "megapixels": "メガピクセル",
+    "colorType": "カラータイプ",
+    "bitDepth": "ビット深度",
+    "alphaChannel": "アルファチャンネル",
+    "make": "メーカー",
+    "model": "機種",
+    "lensModel": "レンズ",
+    "software": "ソフトウェア",
+    "iso": "ISO",
+    "exposureTime": "露出時間",
+    "aperture": "絞り",
+    "focalLength": "焦点距離",
+    "flash": "フラッシュ",
+    "dateTaken": "撮影日",
+    "dateDigitized": "デジタル化日",
+    "artist": "アーティスト",
+    "copyright": "著作権",
+    "coordinates": "座標",
+    "tabs": {
+      "container": "コンテナ",
+      "video": "ビデオ",
+      "audio": "オーディオ",
+      "subtitles": "字幕",
+      "chapters": "チャプター",
+      "metadata": "メタデータ",
+      "color": "カラー",
+      "exif": "EXIF"
+    },
+    "noMetadata": "メタデータが見つかりません",
+    "notAvailable": "なし",
+    "videoStream": "ビデオストリーム",
+    "audioStream": "オーディオストリーム",
+    "noAudioStreams": "オーディオストリームが見つかりません",
+    "noSubtitleStreams": "字幕ストリームが見つかりません",
+    "noVideoPath": "ビデオのパスを取得できません",
+    "subtitleFiles": "字幕ファイル",
+    "subtitleSaved": "字幕を抽出し、{{format}} として保存しました。",
+    "subtitleStream": "字幕ストリーム {{number}}",
+    "subtitleNotExtractable": "この字幕フォーマット（{{codec}}）は SRT に変換できません。画像ベースのフォーマット（Blu-ray PGS や DVD VobSub など）である可能性が高いため、ダウンロードできません。",
+    "downloading": "ダウンロード中…",
+    "unsupported": "非対応",
+    "downloadAs": "{{format}} としてダウンロード",
+    "dispositions": {
+      "default": "デフォルト",
+      "forced": "強制",
+      "attachedPicture": "添付画像",
+      "comment": "コメンタリー",
+      "karaoke": "カラオケ",
+      "lyrics": "歌詞"
+    },
+    "noChapters": "チャプターが見つかりません",
+    "chapter": "チャプター {{number}}",
+    "noExif": "EXIF データが見つかりません",
+    "cameraInformation": "カメラ情報",
+    "shootingInformation": "撮影情報",
+    "dateInformation": "日付情報",
+    "copyrightInformation": "著作権情報",
+    "gpsInformation": "GPS 情報",
+    "allTags": "すべてのタグ"
+  },
+  "svg": {
+    "advanced": "SVG の詳細設定",
+    "blackAndWhite": "白黒",
+    "levels": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "few": "少",
+      "many": "多",
+      "sharp": "シャープ",
+      "smooth": "なめらか",
+      "fine": "細かい",
+      "coarse": "粗い",
+      "accurate": "正確",
+      "less": "低め"
+    },
+    "filterSpeckle": {
+      "title": "斑点の除去",
+      "tooltip": "値が大きいほどきれいでなめらかになります"
+    },
+    "colorPrecision": {
+      "title": "色の精度",
+      "tooltip": "値が大きいほど正確になりますが、彩度が高くなりすぎることがあります"
+    },
+    "layerDifference": {
+      "title": "レイヤーの差",
+      "tooltip": "値が大きいほどレイヤーが少なくなります"
+    },
+    "cornerThreshold": {
+      "title": "コーナーのしきい値",
+      "tooltip": "値が大きいほどなめらかになります"
+    },
+    "segmentLength": {
+      "title": "セグメントの長さ",
+      "tooltip": "値が大きいほど粗くなります"
+    },
+    "spliceThreshold": {
+      "title": "接合のしきい値",
+      "tooltip": "値が大きいほど精度が下がります"
+    },
+    "scaleFactor": "拡大率"
+  },
+  "batch": {
+    "copyOutput": "出力をクリップボードにコピー",
+    "compareOutput": "出力を比較",
+    "processing": "処理中",
+    "paused": "一時停止中",
+    "inputSize": "入力サイズ",
+    "outputSize": "出力サイズ",
+    "extension": "拡張子",
+    "duration": "長さ",
+    "dimensions": "寸法",
+    "compressed_videos": "圧縮したビデオ",
+    "compressed_audio": "圧縮したオーディオ",
+    "compressed_images": "圧縮した画像",
+    "compressed_media": "圧縮したメディア",
+    "label_videos": "ビデオ",
+    "label_audio": "オーディオ",
+    "label_images": "画像",
+    "label_media": "メディア",
+    "sizeSaved": "削減したサイズ",
+    "addMoreTooltip": "メディアを追加します。ファイルをドロップまたはペーストすることもできます。",
+    "addMoreMedia": "メディアを追加",
+    "addMore": "追加",
+    "compressed_documents": "圧縮されたドキュメント",
+    "label_documents": "ドキュメント",
+    "previewOutput": "出力をプレビュー",
+    "completed": "完了",
+    "failed": "圧縮に失敗しました"
+  },
+  "preview": {
+    "showFailed": "ファイルを表示できませんでした。",
+    "mutePreview": "プレビューをミュート",
+    "unmutePreview": "プレビューのミュートを解除",
+    "compare": "比較",
+    "showEdits": "編集を表示",
+    "smaller": "縮小",
+    "size": "サイズ",
+    "fps": "FPS",
+    "viewFullInfo": "すべての情報を表示",
+    "progress": "進行状況 {{value}}%",
+    "mediaToCompress": "圧縮するメディア",
+    "waitingForDropZone": "ドロップゾーンを待機中…",
+    "processing": "処理中…",
+    "estimatingSize": "出力サイズを推定しています...",
+    "estimatedSize": "推定サイズ：約 {{size}}",
+    "estimatedSizeUpTo": "推定サイズ：最大 {{size}}"
+  },
+  "thumbnail": {
+    "copyFrameUnavailable": "フレームをコピーできません",
+    "frameCopied": "フレームをクリップボードにコピーしました",
+    "copyFrameFailed": "フレームをクリップボードにコピーできませんでした",
+    "coverArt": "カバーアート",
+    "copyFrame": "現在のフレームをコピー",
+    "audioUnplayable": "このオーディオはここでは再生できませんが、圧縮は可能です。",
+    "switchingToImage": "画像のサムネールに切り替えています…",
+    "pauseAudio": "オーディオを一時停止",
+    "playAudio": "オーディオを再生",
+    "videoUnplayable": "このビデオは高度なコーデックや構成を含むため、このアプリでは再生できません。このようなビデオには VLC などの専用プレーヤーが必要です。",
+    "previewsOff": "ビデオのプレビューはオフになっています。「設定」の「<setting>一般</setting>」でオンにできます。",
+    "stillCompressible": "それでも、出力設定を適用してすべての変換を行うことができます。",
+    "enlarge": "画像を拡大",
+    "select": "サムネール画像を選択してください。",
+    "selectFailed": "サムネール画像を選択できませんでした。",
+    "title": "サムネール",
+    "noneSelected": "サムネールが選択されていません",
+    "custom": "カスタムサムネール",
+    "choose": "選択",
+    "unsupported": "{{container}} はカスタムサムネールに対応していません"
+  },
+  "codecs": {
+    "video": {
+      "libx264": "最も互換性が高く、高品質",
+      "libx265": "高い圧縮率、新しい規格",
+      "libvpx_vp9": "オープンソース、Web に最適",
+      "libaom_av1": "最高の圧縮率、低速",
+      "mpeg4": "旧式のコーデック、幅広く対応"
+    },
+    "audio": {
+      "aac": "標準のコーデック、高い互換性",
+      "libmp3lame": "汎用オーディオフォーマット",
+      "libopus": "最新、高音質",
+      "libvorbis": "オープンソース、良好な音質",
+      "ac3": "ドルビーデジタル、サラウンド",
+      "alac": "Apple デバイス向けに最適化されたロスレス圧縮",
+      "flac": "ロスレス圧縮",
+      "pcm_s16le": "非圧縮、最高音質"
+    },
+    "title": "コーデック",
+    "select": "コーデックを選択：",
+    "default": "デフォルト",
+    "defaultDescription": "選択したコンテナのデフォルトのコーデック",
+    "unusableIn_other": "{{codec}} は {{containers}} ファイルでは使用できないため、{{count}} 本のビデオはデフォルトのコーデックのままになります。",
+    "videoCount_other": "{{count}} 本中 {{usable}} 本のビデオ",
+    "partial": "{{codec}} を使用できるのは {{videos}} のみです。その他はデフォルトのコーデックのままになります。",
+    "unusableIn_one": "{{codec}} は {{containers}} ファイルでは使用できないため、{{count}} 本のビデオはデフォルトのコーデックのままになります。",
+    "videoCount_one": "{{count}} 本中 {{usable}} 本のビデオ"
+  },
+  "metadata": {
+    "invalidTime": "日時を確認してください。MP4、MOV、M4A では 1970-01-01 00:00 UTC より後の日時が必要です。",
+    "edit": "メタデータを編集",
+    "kept": "元のメタデータを保持",
+    "modified": "変更",
+    "removed": "削除",
+    "resetAll": "すべてリセット",
+    "limitation_mov": "MOV ファイルには説明とあらすじを保存できません。",
+    "limitation_avi": "AVI ファイルには説明、あらすじ、作成日を保存できません。",
+    "limitation_ts": "TS ファイルにはタイトルのみ保存できます。その他の情報は保存されません。",
+    "strip": "メタデータを削除",
+    "keepHint": "元の値を保持するには空のままにしてください",
+    "removeHint": "元の値を削除するにはスペースを入力してください",
+    "title": {
+      "label": "タイトル",
+      "placeholder": "タイトルを入力",
+      "placeholderVideo": "ビデオのタイトルを入力"
+    },
+    "artist": {
+      "label": "アーティスト",
+      "placeholder": "アーティスト名を入力"
+    },
+    "album": {
+      "label": "アルバム",
+      "placeholder": "アルバム名を入力"
+    },
+    "genre": {
+      "label": "ジャンル",
+      "placeholder": "ジャンルを入力"
+    },
+    "year": {
+      "label": "年／日付",
+      "placeholder": "年または日付を入力"
+    },
+    "description": {
+      "label": "説明",
+      "placeholder": "説明を入力"
+    },
+    "synopsis": {
+      "label": "あらすじ",
+      "placeholder": "あらすじを入力"
+    },
+    "comment": {
+      "label": "コメント",
+      "placeholder": "コメントを入力"
+    },
+    "copyright": {
+      "label": "著作権",
+      "placeholder": "著作権情報を入力"
+    },
+    "creationTime": {
+      "label": "作成日時",
+      "placeholder": "作成日時を入力"
+    }
+  },
+  "media": {
+    "addAfterCompression": "圧縮後はメディアを追加できません。メディアを追加するには新しい圧縮を開始してください。",
+    "noValidFiles": "有効なメディアファイルが見つかりません。",
+    "alreadyAdded": "選択したメディアはすでに追加されています。",
+    "someCorrupted": "一部のファイルが破損しているか無効なため、追加されませんでした。",
+    "corrupted": "ファイルが破損しているか無効です。",
+    "animatedWebp": "アニメーションWebP画像はサポートされていません。",
+    "someAnimatedWebp": "一部のアニメーションWebP画像はサポートされていないため追加されませんでした。",
+    "selectTitle": "圧縮する画像、ビデオ、またはオーディオを選択してください。",
+    "selectFailed": "メディアを選択できませんでした。",
+    "encryptedOffice": "暗号化またはパスワードで保護された Office ファイルは圧縮できません。",
+    "invalidFiles": "無効なファイルまたはフォルダ",
+    "accessDenied_other": "CompressO には {{count}} 個のファイルを開く権限がありません。システム設定でフォルダへのアクセスを許可してから、もう一度追加してください。",
+    "openSettings": "設定を開く",
+    "accessDenied_one": "CompressO には {{count}} 個のファイルを開く権限がありません。システム設定でフォルダへのアクセスを許可してから、もう一度追加してください。"
+  },
+  "save": {
+    "partiallySaved_other": "{{count}} 個中 {{saved}} 個のファイルを保存しました。{{failed}} 個は保存できませんでした。別の場所を選択するには「メディアを保存」を使用してください。",
+    "autoSaveFailed": "自動保存できませんでした。フォルダのアクセス権がない可能性があります。保存場所を選択するには「メディアを保存」を使用してください。",
+    "failed": "指定したパスにメディアを保存できませんでした。",
+    "chooseDirectory": "圧縮したメディアの保存先フォルダを選択してください。",
+    "chooseLocation": "圧縮したメディアの保存場所を選択してください。",
+    "largerSkipped_other": "{{count}} 個の出力は元のファイルより大きかったため、自動保存されませんでした。それでも保持する場合は「保存」を使用してください。",
+    "copyFailed": "出力をクリップボードにコピーできませんでした。",
+    "saving": "保存中…",
+    "saved": "保存しました",
+    "saveMedia": "メディアを保存",
+    "saveThisFile": "ファイルを保存",
+    "partiallySaved_one": "{{count}} 個中 {{saved}} 個のファイルを保存しました。{{failed}} 個は保存できませんでした。別の場所を選択するには「メディアを保存」を使用してください。",
+    "largerSkipped_one": "{{count}} 個の出力は元のファイルより大きかったため、自動保存されませんでした。それでも保持する場合は「保存」を使用してください。"
+  },
+  "home": {
+    "dragAndDrop": "ドラッグ＆ドロップ",
+    "or": "または",
+    "clickToSelect": "クリックしてメディアを選択",
+    "dropAnywhere": "どこにでもドロップ…"
+  },
+  "compression": {
+    "cannotCancel": "現時点では圧縮をキャンセルできません。",
+    "confirmCancel": "キャンセルを確認",
+    "cancelling": "キャンセル中…",
+    "reconfigure": "再設定",
+    "reconfigureOriginalReplaced_other": "<setting>元のファイルをゴミ箱に移動</setting>がオンのため元のファイルはゴミ箱に移動されました。そのため、再度圧縮することはできません。",
+    "reconfigureOriginalReplaced_windows_other": "<setting>元のファイルをゴミ箱に移動</setting>がオンのため元のファイルはごみ箱に移動されました。そのため、再度圧縮することはできません。",
+    "pauseFailed": "圧縮を一時停止できませんでした。",
+    "resumeFailed": "圧縮を再開できませんでした。",
+    "failed": "圧縮中に問題が発生しました。",
+    "process": "処理",
+    "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
+    "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
+    "cannotReconfigureReplaced": "元のファイルが置き換えられたため、設定を変更できません。",
+    "retryingOnCpu": "CPU で再試行中（{{pass}} 回目）…",
+    "retryingTargetSize": "目標サイズに調整中（{{pass}} 回目）…",
+    "noOutput": "圧縮後のファイルが作成されませんでした。",
+    "unexpectedResult": "圧縮結果が想定と異なります。",
+    "interrupted": "圧縮が予期せず停止しました。"
+  },
+  "exit": {
+    "title": "閉じる",
+    "notSaved": "メディアは保存されていません",
+    "discardConfirm_other": "圧縮したメディアはまだ保存されていません。破棄してもよろしいですか？",
+    "goBack": "戻る",
+    "discardConfirm_one": "圧縮したメディアはまだ保存されていません。破棄してもよろしいですか？"
+  },
+  "mediaConfig": {
+    "filter": "メディアフィルタ",
+    "all": "すべて",
+    "outputSettings": "出力設定",
+    "batchSettings": "一括設定"
+  },
+  "compare": {
+    "input": "入力",
+    "output": "出力",
+    "enlargeInput": "入力を拡大",
+    "enlargeOutput": "出力を拡大",
+    "svgTooLarge": "SVG ファイルが大きすぎます。比較表示のパフォーマンスに影響する場合があります。"
+  },
+  "transform": {
+    "free": "自由",
+    "rotateLeft": "左に回転",
+    "flipVertical": "上下反転",
+    "flipHorizontal": "左右反転",
+    "resetZoom": "ズームをリセット",
+    "expand": "拡大",
+    "straighten": "傾き補正",
+    "title": "変形",
+    "showTransformations": "変換を表示"
+  },
+  "outputSettings": {
+    "video": "ビデオ設定",
+    "image": "画像設定",
+    "audio": "オーディオ設定",
+    "compressionSettings": "圧縮設定",
+    "tabs": {
+      "image": "画像",
+      "video": "ビデオ",
+      "audio": "オーディオ",
+      "others": "その他",
+      "document": "ドキュメント"
+    },
+    "noAudio": "オーディオが見つかりません",
+    "document": "ドキュメント設定"
+  },
+  "quality": {
+    "unsupportedAudio": "選択した音声形式またはコーデックは品質の調整に対応していません。",
+    "lossless": "ロスレス圧縮",
+    "title": "品質"
+  },
+  "dimensions": {
+    "resolution": "解像度",
+    "revert": "元の解像度に戻す",
+    "width": "幅",
+    "height": "高さ",
+    "original": "オリジナル",
+    "resolutionLabel": "解像度："
+  },
+  "extension": {
+    "label": "拡張子：",
+    "sameAsInput": "入力と同じ",
+    "noAudio": "このビデオには抽出できるオーディオがありません。",
+    "extractAudio": "オーディオを抽出",
+    "extractAudioNone": "オーディオを抽出（オーディオが見つかりません）"
+  },
+  "trim": {
+    "title": "トリミング",
+    "instructions": "使い方",
+    "controls": "タイムラインの操作：",
+    "select": "クリックしてトラックを選択",
+    "split": "トラックをダブルクリックして分割",
+    "splitAtCursor": "<key>C</key> キーを押してカーソル位置で分割",
+    "add": "空いている場所をダブルクリックして新しいトラックを追加",
+    "delete": "トラックを選択して <key>Delete</key> キーを押すと削除",
+    "jumpTo": "ジャンプ",
+    "selectedTrack": "選択中のトラック",
+    "trackStart": "開始",
+    "trackEnd": "終了",
+    "timeInputHint": "時間を入力してその位置へ移動",
+    "editTrackTimes": "トラックを選択して開始と終了を編集",
+    "hideInstructions": "使い方を隠す"
+  },
+  "audio": {
+    "bitrate": "ビットレート",
+    "bitrateLabel": "ビットレート：",
+    "channels": "チャンネル",
+    "layout": "レイアウト：",
+    "monoSource": "モノラルの音源：",
+    "left": "左",
+    "right": "右",
+    "swapChannels": "左右のチャンネルを入れ替える",
+    "tracks": "トラック",
+    "track": "トラック #{{number}}",
+    "addTrack": "音声ファイルを追加",
+    "fileFilter": "音声ファイル",
+    "addTrackHint": "この動画には音声がありません。音声ファイルを追加して添付してください。",
+    "addedTrack": "追加した音声",
+    "addFailed": "音声ファイルを追加できませんでした",
+    "selectFile": "音声ファイルを選択",
+    "channelCount_other": "{{count}} チャンネル",
+    "voiceDenoise": "音声のノイズを除去",
+    "voiceDenoiseTooltip": "話し声を分離して背景ノイズを除去します。音楽、効果音、環境音も除去されます。",
+    "volumeLabel": "音量：",
+    "volume": "オーディオの音量",
+    "mute": "ミュート",
+    "channelCount_one": "{{count}} チャンネル"
+  },
+  "fps": {
+    "label": "フレームレート："
+  },
+  "speed": {
+    "title": "速度"
+  },
+  "keys": {
+    "ctrl": "Ctrl",
+    "shift": "Shift",
+    "enter": "Enter"
+  },
+  "theme": {
+    "title": "テーマ",
+    "options": {
+      "system": "システム",
+      "light": "ライト",
+      "dark": "ダーク"
+    }
+  },
+  "errorBoundary": {
+    "title": "エラーが発生しました。",
+    "retry": "再試行"
+  },
+  "player": {
+    "play": "再生",
+    "pause": "一時停止",
+    "scrubber": "時間をスクラブ"
+  },
+  "update": {
+    "ready": "更新の準備ができました",
+    "verifying": "検証中…",
+    "restarting": "再起動中…",
+    "downloadFailed": "更新をダウンロードできませんでした。",
+    "busy": "再起動する前に処理を完了し、出力ファイルを保存してください。",
+    "installed": "アップデートをインストールしました。新しいバージョンを使用するにはアプリを再起動してください。",
+    "installFailed": "アップデートをインストールできませんでした。もう一度お試しください。",
+    "error": "アップデートエラー：{{message}}"
+  },
+  "native": {
+    "quit": "終了",
+    "continueCompressing": "圧縮を続ける",
+    "goBack": "戻る",
+    "openMainApp": "アプリを開く",
+    "compressingTitle": "圧縮中です",
+    "compressingMessage": "メディアはまだ圧縮中です。今終了すると圧縮はキャンセルされます。",
+    "unsavedTitle": "メディアは保存されていません",
+    "unsavedMessage": "圧縮したメディアはまだ保存されていません。今終了すると破棄されます。",
+    "dropQueueMessage": "ドロップゾーンのメディアはまだ圧縮中です。今終了すると圧縮は停止します。",
+    "openApp": "CompressO を開く",
+    "quitApp": "CompressO を終了",
+    "aboutApp": "CompressO について",
+    "settings": "設定…",
+    "services": "サービス",
+    "hideApp": "CompressO を隠す",
+    "hideOthers": "ほかを隠す",
+    "file": "ファイル",
+    "closeWindow": "ウインドウを閉じる",
+    "edit": "編集",
+    "undo": "取り消す",
+    "redo": "やり直す",
+    "cut": "カット",
+    "copy": "コピー",
+    "paste": "ペースト",
+    "selectAll": "すべてを選択",
+    "view": "表示",
+    "fullScreen": "フルスクリーンにする／解除する",
+    "window": "ウインドウ",
+    "minimize": "しまう",
+    "zoom": "拡大／縮小",
+    "help": "ヘルプ"
+  },
+  "targetSize": {
+    "mode": "圧縮の基準",
+    "modes": {
+      "quality": "画質",
+      "size": "目標サイズ"
+    },
+    "size": "目標サイズ",
+    "estimate": "約 {{width}}×{{height}}、{{fps}} fps、{{size}} MB 以内。",
+    "estimateLowered": "{{size}} MB 以内に収めるため {{width}}×{{height}}、{{fps}} fps に下げました。",
+    "notForGif": "GIF はサイズを指定して圧縮できません。別の形式を選ぶか、画質で圧縮してください。",
+    "audioEstimate": "約 {{bitrate}} kbps。",
+    "audioLossless": "選択した音声形式またはコーデックでは、ビットレートの調整で任意の目標サイズに収めることはできません。別の形式やコーデックを選択するか、品質で圧縮してください。選択内容が自動的に変更されることはありません。",
+    "audioDurationMissing": "目標サイズに圧縮するには、音声の長さが判明している必要があります。",
+    "audioTooSmall": "選択した音声形式と長さに対して、目標サイズが小さすぎます。サイズを大きくするか、録音をトリミングしてください。",
+    "notReachedAudio": "選択した音声形式では目標サイズに収まりませんでした。作成できた最小の出力ファイルを表示しています。",
+    "round": "{{round}}回目",
+    "roundDetail": "{{round}}回目：目標サイズに近づけています",
+    "roundWithoutHardwareAcceleration": "{{round}}回目：目標サイズに近づけるため、ハードウェアアクセラレーションなしで圧縮しています",
+    "fitsAtQuality": "選択した品質で既に収まるため（約 {{size}}）、その品質を使用します。",
+    "switchUnit": "サイズを {{unit}} で表示",
+    "notForSvgOrGif": "SVG と GIF はサイズを指定して圧縮できません。別の形式を選ぶか、画質で圧縮してください。",
+    "notReachedImage": "画像を小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
+    "notReachedDocument": "ドキュメントを小さくしすぎずに、これ以上小さくすることはできません。目標サイズは {{size}} でした。",
+    "notReached": "目標サイズに達しませんでした"
+  },
+  "outputOptions": {
+    "title": "その他の候補",
+    "choose": "{{size}} の出力を表示",
+    "withinTarget": "目標以内",
+    "overTarget": "目標超過",
+    "replace": "保存したファイルを置き換える",
+    "replaced": "保存済みのファイルを置き換えました。"
+  },
+  "dynamicRange": {
+    "boost": "HDRブースト",
+    "convert": "HDRを除去",
+    "intensity": "強度",
+    "mixed": "ダイナミックレンジを調整する画像を1つ選択してください。",
+    "unknown": "画像のダイナミックレンジを判定できませんでした。",
+    "formatsOnly": "HDRブーストはPNG、JPEG XL、JPEGの出力でのみ利用できます。",
+    "formatsOnlyWithoutJpeg": "HDRブーストはPNGとJPEG XLの出力でのみ利用できます。",
+    "jpegLossy": "HDR JPEGは画質を指定してエンコードします。可逆出力にはPNGまたはJPEG XLを選択してください。",
+    "videoMixed": "ダイナミックレンジを調整する動画を1つ選択してください。",
+    "videoUnknown": "動画のダイナミックレンジを判定できませんでした。",
+    "videoBoostFormats": "HDRブーストは、H.265、VP9、AV1コーデックを使用するMP4、MOV、MKV、WebM、TS動画でのみ利用できます。",
+    "videoBoostLossless": "ロスレス圧縮ではHDRブーストを利用できません。",
+    "videoSdrOnly": "この形式またはコーデックはHDRを保存できないため、動画はSDRに変換されます。"
+  },
+  "clips": {
+    "title": "クリップ",
+    "length": "クリップの長さ",
+    "minutes": "分",
+    "willCreate_one": "{{count}} 個のクリップを作成します",
+    "willCreate_other": "{{count}} 個のクリップを作成します",
+    "clipName": "クリップ {{number}}",
+    "fromOriginal": "{{name}} のクリップ",
+    "count_one": "{{count}} 個のクリップ",
+    "count_other": "{{count}} 個のクリップ",
+    "notAvailable": "GIF または音声出力ではクリップを使用できません。",
+    "tooLong": "クリップの長さは動画より短くする必要があります（{{duration}}）。",
+    "invalidLength": "0 より長いクリップの長さを入力してください。",
+    "durationUnknown": "動画の長さはまだ取得できていません。",
+    "chooseFolder": "クリップの保存先フォルダーを選択",
+    "batchTooLong": "1 つ以上の動画がクリップの長さより短くなっています。",
+    "seconds": "秒",
+    "switchUnit": "{{unit}} に切り替え",
+    "mode": "クリップの分割方法",
+    "modes": {
+      "time": "時間指定クリップ",
+      "count": "クリップ総数"
+    },
+    "countUnit": "クリップ",
+    "invalidCount": "2 つ以上のクリップを入力してください。",
+    "tooMany": "クリップが多すぎます。各クリップは 1 秒以上必要です。",
+    "eachClip": "各 {{duration}}",
+    "batchInvalid": "このクリップ設定では分割できない動画があります。",
+    "count": "{{count}} 件のクリップ"
+  },
+  "contract": {
+    "exportTooltip": "JSON コントラクトを書き出す",
+    "saveFile": "コントラクトを .json として保存",
+    "copy": "コントラクト JSON をコピー",
+    "saveType": "{{type}} コントラクトを保存 (.json)",
+    "copyType": "{{type}} コントラクト JSON をコピー",
+    "copied": "JSON コントラクトをクリップボードにコピーしました。",
+    "copyFailed": "JSON コントラクトをコピーできませんでした。",
+    "exported": "JSON コントラクトを書き出しました。",
+    "exportFailed": "JSON コントラクトを書き出せませんでした。",
+    "import": {
+      "title": "JSON コントラクトから新規プリセット",
+      "loadFile": ".json ファイルを読み込む",
+      "jsonLabel": "CompressO JSON コントラクト",
+      "validate": "検証",
+      "create": "プリセットを作成",
+      "invalidJson": "無効な JSON: {{message}}",
+      "readFailed": "コントラクトファイルを読み込めませんでした。"
+    },
+    "modify": {
+      "notPdf": "このコントラクトは PDF のページを変更するため、PDF にのみ適用できます。",
+      "unknownPages": "PDF のページを読み取れなかったため、コントラクトのページ変更は適用されませんでした。",
+      "pageOutOfRange": "この PDF に存在しないページがコントラクトで指定されています。コントラクトは適用されませんでした。"
+    }
+  },
+  "documentSettings": {
+    "imageDpi": {
+      "label": "画像の解像度:",
+      "options": {
+        "original": "Original (keep resolution)",
+        "printer": "300 DPI（高品質／印刷）",
+        "ebook": "150 DPI（バランス／電子書籍）",
+        "screen": "72 DPI（小さめ／画面表示）"
+      }
+    },
+    "grayscale": {
+      "label": "Grayscale images",
+      "pagesLabel": "ページをグレースケールに変換",
+      "hint": "埋め込まれたカラー画像をグレースケールに変換してファイルを小さくします（スキャンや文書に最適）。"
+    },
+    "stripExtras": {
+      "title": "余分な情報を削除",
+      "thumbnails": "Strip page thumbnails",
+      "annotations": "Strip annotations & comments",
+      "bookmarks": "Strip bookmarks"
+    },
+    "metadata": {
+      "editTitle": "ドキュメントのメタデータを編集",
+      "fields": {
+        "title": "タイトル",
+        "author": "作成者",
+        "subject": "件名",
+        "keywords": "キーワード"
+      },
+      "placeholders": {
+        "title": "例: 四半期報告書",
+        "author": "例: 山田 太郎",
+        "subject": "例: 年間まとめ",
+        "keywords": "例: レポート, 財務"
+      }
+    },
+    "pageSelection": {
+      "label": "ページを編集",
+      "selectAll": "すべて選択",
+      "unselectAll": "すべての選択を解除",
+      "selectAtLeastOne": "少なくとも 1 ページを選択してください。",
+      "shiftHint": "Shift + クリックで範囲を選択します。",
+      "rotateLeft": "左に回転",
+      "rotateRight": "右に回転",
+      "resetAll": "すべてリセット",
+      "rangePlaceholder": "例: 1-5, 8, 12-20",
+      "rangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 12-20）。Enterで適用します。",
+      "orderedRangeHint": "ページ番号や範囲をカンマ区切りで入力します（例: 1-5, 8, 20-12）。Enterで適用します。",
+      "split": "分割",
+      "splitPages": "個別のPDFに分割",
+      "splitDisabledByMerge": "PDFを結合がオンのため、この PDF はそのまま結合されます。分割はオフです。",
+      "modified": "ページの選択を変更しました"
+    },
+    "mergePdfs": {
+      "label": "PDFを結合"
+    }
+  },
+  "documentInfo": {
+    "pages": "ページ",
+    "pageSize": "ページサイズ",
+    "embeddedImages": "埋め込み画像",
+    "pdfVersion": "PDF バージョン",
+    "pageCount_one": "{{count}} ページ",
+    "pageCount_other": "{{count}} ページ"
+  },
+  "officePreview": {
+    "hint": "Office ファイルのプレビューはベータ版です。内容や書式の一部が元のファイルと異なって表示される場合があります。",
+    "unavailable": "プレビューを表示できません"
+  },
+  "pdfViewer": {
+    "previousPage": "前のページ",
+    "currentPage": "現在のページ",
+    "nextPage": "次のページ",
+    "pageOf": "{{current}} / {{total}}",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "resetZoom": "ズームをリセット",
+    "goTo": "ページに移動",
+    "contents": "目次",
+    "fitWidth": "幅に合わせる",
+    "fitPage": "ページ全体を表示",
+    "highlight": "テキストを強調表示",
+    "highlightArea": "範囲を強調表示",
+    "find": "検索",
+    "noResults": "該当なし",
+    "previousMatch": "前の検索結果",
+    "nextMatch": "次の検索結果",
+    "scrollTop": "先頭に戻る"
+  },
+  "watermark": {
+    "title": "透かし",
+    "select": "透かし画像を選択。",
+    "selectFailed": "透かし画像を選択できませんでした。",
+    "noneSelected": "透かしが選択されていません",
+    "choose": "選択",
+    "change": "変更",
+    "size": "サイズ",
+    "opacity": "不透明度",
+    "saturation": "彩度",
+    "bw": "白黒",
+    "dynamicTitle": "ダイナミック透かし",
+    "dynamicDescription": "切り抜きやトリミングを防ぐため、透かしをランダムに移動・点滅させます。",
+    "dynamicPattern": "パターン",
+    "dynamicInterval": "間隔",
+    "dynamicSpeed": "速度",
+    "reroll": "新しいランダム経路",
+    "patterns": {
+      "randomJump": "ランダムジャンプ",
+      "bounce": "バウンス",
+      "cornerHop": "コーナー移動",
+      "pulse": "パルス"
+    },
+    "patternDescriptions": {
+      "randomJump": "数秒ごとにランダムな位置へ移動します",
+      "bounce": "滑らかに移動して画面の端で跳ね返ります",
+      "cornerHop": "端や四隅の安全エリアをランダムに移動します",
+      "pulse": "ランダムな時間と位置で一時的に表示します"
+    },
+    "startFromCenter": "中央から開始",
+    "dynamicBoundaryHint": "プレビューの枠をドラッグして表示範囲を設定します。",
+    "resetBoundary": "範囲をリセット"
+  },
+  "timeline": {
+    "shortcuts": {
+      "title": "タイムラインのショートカット",
+      "playPause": "再生 / 一時停止",
+      "muteUnmute": "ミュート / ミュート解除",
+      "seek": "−3秒 / +3秒シーク",
+      "splitSegment": "セグメントを分割",
+      "setInOut": "In / Out を設定",
+      "disableSnap": "スナップを無効化",
+      "undoRedo": "元に戻す / やり直し"
+    },
+    "splitAtPlayhead": "再生位置で分割 (S)",
+    "deleteSelected": "選択項目を削除",
+    "undo": "元に戻す (⌘Z)",
+    "redo": "やり直し (⇧⌘Z)",
+    "resetTrim": "トリムをリセット",
+    "noAudioTrack": "オーディオトラックなし"
+  },
+  "largeImageWarning": {
+    "titleSingle": "非常に大きな画像が検出されました",
+    "titleBatch": "非常に大きな画像が検出されました",
+    "descriptionSingle": "この画像は {{dims}}（{{mp}}）です。200 MP を超える画像の圧縮は大量のメモリを消費し、デバイスが遅くなったりフリーズしたりする可能性があります。",
+    "descriptionBatch": "このバッチ内の {{count}} 枚の画像が 200 MP を超えています（最大: {{dims}}、{{mp}}）。圧縮すると大量のメモリを消費し、デバイスが遅くなったりフリーズしたりする可能性があります。",
+    "allowAlways": "非常に大きな画像を許可（次回から表示しない）",
+    "continue": "このまま続行"
+  },
+  "menu": {
+    "addMedia": "メディアを追加…",
+    "saveOutput": "出力を保存…",
+    "fileBug": "バグを報告",
+    "requestFeature": "機能をリクエスト"
+  }
+}

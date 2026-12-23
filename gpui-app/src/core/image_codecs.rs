@@ -508,14 +508,6 @@ mod tests {
             "compresso_{name}-{target}{}",
             if cfg!(windows) { ".exe" } else { "" }
         );
-        let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("src-tauri")
-            .join("bin")
-            .join(&file);
-        if dev.is_file() {
-            return dev;
-        }
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("bin").join(file)
     }
 

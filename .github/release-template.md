@@ -14,11 +14,15 @@
 
 ### Upgrade
 
-Download the latest build for your platform from the [website](https://compresso.codeforreal.com/#download) or the [GitHub releases page](https://github.com/codeforreal1/compressO/releases) and install it.
+Download the file for your platform from **Assets** below. For a beta, install it manually. The in-app updater and Homebrew follow stable releases.
+
+If you’re upgrading from 4.x, keep your app data in place. On first launch, let CompressO import your settings, presets and watched folders and verify its bundled tools.
+
+For the latest stable version, visit the [website](https://compresso.codeforreal.com/#download) or [GitHub Releases](https://github.com/codeforreal1/compressO/releases/latest).
 
 ### Upgrade via Homebrew (macOS only)
 
-If you installed CompressO via Homebrew, run the following command to upgrade.
+To upgrade the stable Homebrew installation, run the following command.
 
 ```
 brew upgrade --cask codeforreal1/tap/compresso

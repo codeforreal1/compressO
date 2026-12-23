@@ -25,7 +25,8 @@
     "valid": "Kontrak valid",
     "videoCodec": "Kodek video",
     "watchList": "Tampilkan folder pantauan.",
-    "view": "Lihat"
+    "view": "Lihat",
+    "supportedFiles": "Berkas yang didukung"
   },
   "toolPreparation": {
     "migrating": "Memindahkan pengaturan dan preset…",
@@ -282,8 +283,8 @@
         },
         "appliesTo": "Berlaku hanya untuk preset Standar.",
         "allowLargeImages": {
-          "title": "Allow very large images",
-          "description": "Skip the high-memory confirmation when compressing images over 200 megapixels."
+          "title": "Izinkan gambar berukuran sangat besar",
+          "description": "Lewati konfirmasi penggunaan memori tinggi saat mengompresi gambar di atas 200 megapiksel."
         }
       },
       "clipboard": {
@@ -513,7 +514,7 @@
   },
   "presets": {
     "standard": "Standar",
-    "defaultChoice": "Default ({{name}})",
+    "defaultChoice": "Bawaan ({{name}})",
     "summary": {
       "rotated": "Diputar {{degrees}}°",
       "flipped": "Dibalik",
@@ -558,11 +559,11 @@
     "output": {
       "location": "Lokasi penyimpanan",
       "followStandard": "Sama dengan preset Standar",
-      "templatePlaceholder": "Inherit global template",
-      "template": "File name"
+      "templatePlaceholder": "Gunakan templat global",
+      "template": "Nama berkas"
     },
     "newFromContract": "Baru dari kontrak",
-    "duplicateName": "A preset with this name already exists.",
+    "duplicateName": "Preset dengan nama ini sudah ada.",
     "updatePreset": "Perbarui preset",
     "deleted": "Preset dihapus"
   },
@@ -588,7 +589,7 @@
     "storedBusy": "Disimpan sementara. Buka aplikasi untuk mengompresinya setelah media saat ini.",
     "storedIdle": "Taruh media lainnya, atau buka aplikasi untuk memulai kompresi.",
     "needsSaveLocation": "Pilih lokasi penyimpanan di Pengaturan, di <setting>Keluaran</setting> atau di preset zona letak, agar media terkompresi dapat disimpan tanpa bertanya.",
-    "itemsReady_one": "{{count}} item ready",
+    "itemsReady_one": "{{count}} item siap",
     "startCompression": "Mulai kompresi"
   },
   "queue": {
@@ -608,10 +609,10 @@
       "paused_other": "Dijeda, {{count}} menunggu",
       "compressing": "Mengompresi {{position}} dari {{total}}",
       "waiting_other": "{{count}} menunggu",
-      "cancelled_one": "{{count}} cancelled",
-      "failed_one": "{{count}} could not be compressed",
-      "paused_one": "Paused, {{count}} waiting",
-      "waiting_one": "{{count}} waiting",
+      "cancelled_one": "{{count}} dibatalkan",
+      "failed_one": "{{count}} tidak dapat dikompresi",
+      "paused_one": "Dijeda, {{count}} menunggu",
+      "waiting_one": "{{count}} menunggu",
       "cancelled": "{{count}} dibatalkan",
       "failed": "{{count}} gagal",
       "paused": "Dijeda ({{count}})",
@@ -643,7 +644,7 @@
     "fromWatchedFolder": "Dari folder yang dipantau {{name}}",
     "compressAgain": "Kompres lagi",
     "compressNameAgain": "Kompres {{name}} lagi",
-    "filesCompressed_one": "{{count}} file compressed",
+    "filesCompressed_one": "{{count}} file dikompresi",
     "filesCompressed": "{{count}} terkompresi",
     "retryUnprocessed": "Coba lagi yang belum diproses"
   },
@@ -656,7 +657,149 @@
     "untitled": "Subtitel {{number}}",
     "language": "Bahasa",
     "add": "Tambahkan Subtitel",
-    "unsupported": "{{container}} tidak mendukung subtitel terpisah"
+    "unsupported": "{{container}} tidak mendukung subtitel terpisah",
+    "languages": {
+      "afr": "Afrikaans",
+      "sqi": "Albania",
+      "amh": "Amharik",
+      "ara": "Arab",
+      "hye": "Armenia",
+      "asm": "Assam",
+      "aze": "Azerbaijani",
+      "bam": "Bambara",
+      "ben": "Bengali",
+      "bul": "Bulgaria",
+      "bur": "Burma",
+      "cat": "Katalan",
+      "ceb": "Cebuano",
+      "ces": "Cheska",
+      "chi": "Tionghoa",
+      "zul": "Zulu",
+      "yor": "Yoruba",
+      "xho": "Xhosa",
+      "wol": "Wolof",
+      "wel": "Welsh",
+      "uzb": "Uzbek",
+      "ukr": "Ukraina",
+      "tur": "Turki",
+      "tmh": "Tamashek",
+      "tgl": "Filipino",
+      "taj": "Tajik",
+      "tam": "Tamil",
+      "tel": "Telugu",
+      "tha": "Thai",
+      "tir": "Tigrinya",
+      "ton": "Tonga",
+      "tsn": "Tswana",
+      "tso": "Tsonga",
+      "tuk": "Turkmen",
+      "twi": "Akan",
+      "sag": "Sango",
+      "san": "Sanskerta",
+      "sin": "Sinhala",
+      "slk": "Slovak",
+      "slv": "Sloven",
+      "sme": "Sami Utara",
+      "smo": "Samoa",
+      "sna": "Shona",
+      "snd": "Sindhi",
+      "som": "Somalia",
+      "sot": "Sotho Selatan",
+      "spa": "Spanyol",
+      "srp": "Serbia",
+      "swa": "Swahili",
+      "swe": "Swedia",
+      "rus": "Rusia",
+      "ron": "Rumania",
+      "run": "Rundi",
+      "que": "Quechua",
+      "pus": "Pashto",
+      "pan": "Punjabi",
+      "pol": "Polski",
+      "por": "Portugis",
+      "pra": "Prakrit",
+      "pes": "Persia",
+      "oci": "Ositania",
+      "ori": "Oriya",
+      "nya": "Nyanja",
+      "nep": "Nepali",
+      "nld": "Belanda",
+      "nor": "Norwegia",
+      "nno": "Nynorsk Norwegia",
+      "mar": "Marathi",
+      "mkd": "Makedonia",
+      "mal": "Malayalam",
+      "mon": "Mongolia",
+      "mlt": "Malta",
+      "msa": "Melayu",
+      "lao": "Lao",
+      "lat": "Latin",
+      "lav": "Latvi",
+      "lin": "Lingala",
+      "lit": "Lituavi",
+      "lub": "Luba-Katanga",
+      "lug": "Ganda",
+      "kur": "Kurdi",
+      "kan": "Kannada",
+      "kor": "Korea",
+      "kau": "Kanuri",
+      "kaz": "Kazakh",
+      "khm": "Khmer",
+      "kik": "Kikuyu",
+      "kin": "Kinyarwanda",
+      "kir": "Kirgiz",
+      "kom": "Komi",
+      "kon": "Kongo",
+      "jpn": "Jepang",
+      "jav": "Jawa",
+      "ibo": "Igbo",
+      "ido": "Ido",
+      "ind": "Indonesia",
+      "ina": "Interlingua",
+      "ile": "Interlingue",
+      "iku": "Inuktitut",
+      "ipk": "Inupiak",
+      "gle": "Irlandia",
+      "ita": "Italia",
+      "jpr": "Ibrani-Persia",
+      "geo": "Georgia",
+      "deu": "Jerman",
+      "grn": "Guarani",
+      "guj": "Gujarat",
+      "gla": "Gaelik Skotlandia",
+      "fra": "Prancis",
+      "fin": "Suomi",
+      "fao": "Faroe",
+      "fas": "Persia (Farsi)",
+      "fij": "Fiji",
+      "est": "Esti",
+      "eus": "Basque",
+      "ewe": "Ewe",
+      "dzo": "Dzongkha",
+      "eng": "Inggris",
+      "ell": "Yunani",
+      "dan": "Dansk",
+      "dak": "Dakota",
+      "cze": "Cheska",
+      "crh": "Tatar Krimea",
+      "hrv": "Kroasia",
+      "hun": "Hungaria",
+      "hat": "Kreol Haiti",
+      "hau": "Hausa",
+      "heb": "Ibrani",
+      "her": "Herero",
+      "hin": "Hindi",
+      "hmo": "Hiri Motu",
+      "hil": "Hiligaynon",
+      "isl": "Islandia",
+      "iii": "Sichuan Yi",
+      "kal": "Kalaallisut",
+      "kas": "Kashmir",
+      "kua": "Kuanyama",
+      "lim": "Limburgia",
+      "ltz": "Luksemburg",
+      "luo": "Luo"
+    }
   },
   "mediaInfo": {
     "videoInformation": "Informasi Video",
@@ -673,7 +816,7 @@
     "height": "Tinggi",
     "codedWidth": "Lebar Terenkode",
     "codedHeight": "Tinggi Terenkode",
-    "frameRate": "Frame Rate",
+    "frameRate": "Laju bingkai",
     "avgFrameRate": "Frame Rate Rata-rata",
     "pixelFormat": "Format Piksel",
     "colorSpace": "Ruang Warna",
@@ -690,7 +833,7 @@
     "rotation": "Rotasi",
     "channels": "Saluran",
     "channelLayout": "Tata Letak Saluran",
-    "sampleRate": "Sample Rate",
+    "sampleRate": "Laju sampel",
     "sampleFormat": "Format Sampel",
     "bitsPerSample": "Bit per Sampel",
     "metadataTags": "Tag Metadata",
@@ -901,8 +1044,8 @@
     "unusableIn_other": "{{codec}} tidak dapat digunakan dalam file {{containers}}, sehingga {{count}} video tetap menggunakan codec default-nya.",
     "videoCount_other": "{{usable}} dari {{count}} video",
     "partial": "Hanya {{videos}} yang dapat menggunakan {{codec}}. Video lainnya tetap menggunakan codec default-nya.",
-    "unusableIn_one": "{{codec}} cannot be used in {{containers}} files, so 1 video keeps its default codec.",
-    "videoCount_one": "{{usable}} of {{count}} video"
+    "unusableIn_one": "{{codec}} tidak dapat digunakan dalam file {{containers}}, sehingga {{count}} video tetap menggunakan codec default-nya.",
+    "videoCount_one": "{{usable}} dari {{count}} video"
   },
   "metadata": {
     "invalidTime": "Periksa tanggal dan waktu. MP4, MOV, dan M4A memerlukan waktu setelah 01/01/1970 00:00 UTC.",
@@ -973,7 +1116,7 @@
     "invalidFiles": "File atau folder tidak valid",
     "accessDenied_other": "CompressO tidak diizinkan membuka {{count}} file. Izinkan akses ke foldernya di pengaturan sistem, lalu tambahkan lagi.",
     "openSettings": "Buka pengaturan",
-    "accessDenied_one": "CompressO is not allowed to open this file. Allow access to its folder in your system settings, then add it again."
+    "accessDenied_one": "CompressO tidak diizinkan membuka {{count}} file. Izinkan akses ke foldernya di pengaturan sistem, lalu tambahkan lagi."
   },
   "save": {
     "partiallySaved_other": "{{saved}} dari {{count}} file disimpan. {{failed}} tidak dapat disimpan. Gunakan “Simpan Media” untuk memilih lokasi lain.",
@@ -987,8 +1130,8 @@
     "saved": "Disimpan",
     "saveMedia": "Simpan Media",
     "saveThisFile": "Simpan Berkas",
-    "partiallySaved_one": "Saved {{saved}} of {{count}} file. {{failed}} could not be saved. Use Save Media to choose another location.",
-    "largerSkipped_one": "{{count}} output was larger than the original and not saved automatically. Use Save if you still want it."
+    "partiallySaved_one": "{{saved}} dari {{count}} file disimpan. {{failed}} tidak dapat disimpan. Gunakan “Simpan Media” untuk memilih lokasi lain.",
+    "largerSkipped_one": "{{count}} output lebih besar dari aslinya dan tidak disimpan secara otomatis. Gunakan “Simpan” jika Anda tetap ingin menyimpannya."
   },
   "home": {
     "dragAndDrop": "Seret & Taruh",
@@ -1011,14 +1154,17 @@
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Pindahkan file asli ke Sampah</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "File asli sudah diganti sehingga pengaturannya tidak dapat diubah lagi.",
     "retryingOnCpu": "Mencoba lagi dengan CPU (putaran {{pass}})…",
-    "retryingTargetSize": "Menyesuaikan ukuran target (putaran {{pass}})…"
+    "retryingTargetSize": "Menyesuaikan ukuran target (putaran {{pass}})…",
+    "noOutput": "Kompresi tidak menghasilkan berkas.",
+    "unexpectedResult": "Hasil kompresi tidak sesuai harapan.",
+    "interrupted": "Kompresi berhenti secara tiba-tiba."
   },
   "exit": {
     "title": "Keluar",
     "notSaved": "Media belum disimpan",
     "discardConfirm_other": "Media yang dikompresi belum disimpan. Apakah Anda yakin ingin membuangnya?",
     "goBack": "Kembali",
-    "discardConfirm_one": "Your compressed media is not yet saved. Are you sure you want to discard it?"
+    "discardConfirm_one": "Media yang dikompresi belum disimpan. Apakah Anda yakin ingin membuangnya?"
   },
   "mediaConfig": {
     "filter": "Filter Media",
@@ -1119,7 +1265,7 @@
     "volumeLabel": "Volume:",
     "volume": "Volume Audio",
     "mute": "Bisu",
-    "channelCount_one": "{{count}} channel"
+    "channelCount_one": "{{count}} saluran"
   },
   "fps": {
     "label": "Frame per Detik:"
@@ -1346,7 +1492,7 @@
       "split": "Pisahkan",
       "splitPages": "Pisahkan ke PDF Terpisah",
       "splitDisabledByMerge": "Gabungkan PDF aktif, jadi PDF ini digabung utuh. Pemisahan dinonaktifkan.",
-      "modified": "Page selection modified"
+      "modified": "Pilihan halaman diubah"
     },
     "mergePdfs": {
       "label": "Gabungkan PDF"
@@ -1371,7 +1517,18 @@
     "pageOf": "{{current}} / {{total}}",
     "zoomIn": "Perbesar",
     "zoomOut": "Perkecil",
-    "resetZoom": "Atur ulang zoom"
+    "resetZoom": "Atur ulang zoom",
+    "goTo": "Buka halaman",
+    "contents": "Daftar isi",
+    "fitWidth": "Sesuaikan lebar",
+    "fitPage": "Sesuaikan halaman",
+    "highlight": "Sorot teks",
+    "highlightArea": "Sorot area",
+    "find": "Cari",
+    "noResults": "Tidak ada hasil",
+    "previousMatch": "Hasil sebelumnya",
+    "nextMatch": "Hasil berikutnya",
+    "scrollTop": "Gulir ke atas"
   },
   "watermark": {
     "title": "Tanda air",
@@ -1425,12 +1582,12 @@
     "noAudioTrack": "Tidak ada trek audio"
   },
   "largeImageWarning": {
-    "titleSingle": "Very large image detected",
-    "titleBatch": "Very large images detected",
-    "descriptionSingle": "This image is {{dims}} ({{mp}}). Compressing images over 200 MP may use a very large amount of memory and slow down or freeze your device.",
-    "descriptionBatch": "{{count}} images in this batch exceed 200 MP (largest: {{dims}}, {{mp}}). Compressing them may use a very large amount of memory and slow down or freeze your device.",
-    "allowAlways": "Allow very large images (don't ask again)",
-    "continue": "Continue anyway"
+    "titleSingle": "Gambar sangat besar terdeteksi",
+    "titleBatch": "Beberapa gambar sangat besar terdeteksi",
+    "descriptionSingle": "Gambar ini berukuran {{dims}} ({{mp}}). Mengompresi gambar di atas 200 MP dapat menghabiskan banyak memori dan membuat perangkat melambat atau berhenti merespons.",
+    "descriptionBatch": "Ada {{count}} gambar di atas 200 MP dalam kelompok ini. Yang terbesar berukuran {{dims}} ({{mp}}). Mengompresinya dapat menghabiskan banyak memori dan membuat perangkat melambat atau berhenti merespons.",
+    "allowAlways": "Izinkan gambar sangat besar (jangan tanya lagi)",
+    "continue": "Tetap lanjutkan"
   },
   "menu": {
     "addMedia": "Tambahkan Media…",

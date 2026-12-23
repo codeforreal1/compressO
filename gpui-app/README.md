@@ -2,19 +2,19 @@
 
 The version 5 desktop binary is `CompressO`. Its Rust entry point is
 [src/main.rs](src/main.rs). The GPUI app owns the main window, Drop Zone, queue
-and local CLI server. The separate [CLI and MCP client](../src-tauri/cli)
-connects to that server. The React and Tauri code remains in the repository
-for migration work.
+and local CLI server. The [CLI and MCP client](cli) connects to that server.
+This directory is self-contained. Run all commands below from the directory
+containing this README. Cargo, the packaging scripts and the CLI share the
+version in `[workspace.package]` in [Cargo.toml](Cargo.toml).
 
 ## Prerequisites
 
-Install Rust with rustup. Run Cargo **inside gpui-app** so rustup selects
-[this crate's nightly toolchain](rust-toolchain.toml). The repository root
-pins a separate stable toolchain for the CLI. For repository scripts, use
-the Node version in [.node-version](../.node-version) and pnpm.
+Install Rust with rustup, which selects [nightly](rust-toolchain.toml) here.
+Packaging and translation checks use [Node.js](.node-version) built-in modules.
+No JavaScript package installation is required.
 
 - macOS builds need Xcode 26 or newer with Swift 6.2.
-- Windows builds need the MSVC C++ build tools and Windows SDK.
+- Windows builds need the MSVC C++ build tools and Windows SDK. Install NSIS 3 and put `makensis` on PATH for packaging.
 - On Debian or Ubuntu, install the Linux development libraries below. Run the app in a graphical session with a working graphics driver.
 
 ```sh
@@ -26,30 +26,19 @@ sudo apt install build-essential binutils pkg-config perl zlib1g-dev libbz2-dev 
 
 ## Run and test
 
-From the repository root, install the JavaScript dependencies for the project scripts.
-Build the CLI if you want to exercise terminal or MCP workflows.
-
 ```sh
-pnpm install --frozen-lockfile
-node scripts/build-cli.mjs
-cd gpui-app
 cargo run --locked --bin CompressO
-```
-
-Development builds can resolve bundled tools from [src-tauri/bin](../src-tauri/bin).
-Use the pinned binaries for your target. The app does not require a Vite server.
-
-```sh
-# Inside gpui-app
-cargo test --locked --bin CompressO
+cargo build --locked -p compresso-cli
+cargo test --locked --workspace
 cargo clippy --locked --bin CompressO
 cargo run --locked --features gallery --bin CompressO -- --gallery
-
-# From the repository root
-cd ..
-pnpm i18n:check
-node gpui-app/scripts/check-i18n.mjs
+node scripts/check-translations.mjs
+node scripts/check-i18n.mjs
+node --test tests/test-dependency-sources.mjs tests/test-updater-assets.mjs
 ```
+
+Development builds resolve the [bundled tools](bin) for the current platform.
+Keep the pinned files intact. See [tool bundles](docs/tool-bundles.md).
 
 ## Where to make changes
 
@@ -59,14 +48,27 @@ node gpui-app/scripts/check-i18n.mjs
 | [src/ui](src/ui) | Shared components, timeline, document viewer and settings |
 | [src/core](src/core) | Compression, contracts, queue, tool resolution and migration |
 | [src/sys](src/sys) | OS integration, history, logs and CLI server |
-| [Shared locales](../src/i18n/locales) | Translations used by both interfaces |
+| [Locales](assets/locales) | Desktop translations |
 
 ## Packaging
 
-Follow the [release workflow](../.github/workflows/release-build.yml) for the exact
-target, environment variables and build order. It prepares the verified tool bundle
-with [prepare-tools.mjs](../scripts/prepare-tools.mjs) and builds the platform
-packages using the [macOS](../scripts/build-gpui-mac.mjs),
-[Windows](../scripts/package-gpui-windows.mjs) and
-[Linux](../scripts/package-gpui-linux.sh) scripts. Test packaged builds on a clean
-profile and with a copy of 4.x data before publishing.
+On macOS run `make dmg` or `make dmg.intel`. On a native x64 Linux or Windows
+host, run the following in Bash with the release toolchain installed.
+
+```sh
+export TARGET=x86_64-unknown-linux-gnu # x86_64-pc-windows-msvc on Windows
+node scripts/prepare-tools.mjs
+node scripts/build-cli.mjs
+cargo build --locked --release --target "$TARGET" --bin CompressO
+case "$TARGET" in
+  *windows*) node scripts/package-gpui-windows.mjs ;;
+  *linux*) bash scripts/package-gpui-linux.sh ;;
+esac
+```
+
+Packages land in `target/release/bundle`. All platforms use
+[the file association list](packaging/file-associations.json). The release job
+uses [Minisign](scripts/verify-updater) with the existing signing secrets and
+checks downloaded files against the app's pinned public key. Keep the 4.x
+application identifier and updater key unchanged. Test fresh installs and
+upgrades on each platform before publishing.

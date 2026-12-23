@@ -1246,7 +1246,7 @@ impl CompressoApp {
 
             let res = rx_res
                 .await
-                .unwrap_or_else(|_| Err("Batch compression task ended unexpectedly".to_string()));
+                .unwrap_or_else(|_| Err(crate::i18n::t("compression.interrupted").to_string()));
             forwarder.abort();
 
             // Run the CPU-heavy final merge off the GPUI event loop. A failed merge
