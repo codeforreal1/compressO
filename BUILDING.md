@@ -1,14 +1,14 @@
 # Building the CompressO desktop app
 
-The version 5 desktop binary is `CompressO`. Its Rust entry point is
-[src/main.rs](src/main.rs). The GPUI app owns the main window, Drop Zone, queue
+The desktop binary is `CompressO`. Its Rust🦀 entry point is
+[src/main.rs](src/main.rs). The desktop app manages the main window, Drop Zone, queue
 and local CLI server. The [CLI and MCP client](cli) connects to that server.
 Run the following commands from the repository root. Cargo, the packaging scripts and the CLI share the
 version in `[workspace.package]` in [Cargo.toml](Cargo.toml).
 
 ## Prerequisites
 
-Install Rust with rustup, which selects [nightly](rust-toolchain.toml) here.
+Install Rust🦀 with rustup. It selects the [repository toolchain](rust-toolchain.toml) automatically.
 Packaging and translation checks use [Node.js](.node-version) built-in modules.
 No JavaScript package installation is required.
 
@@ -76,6 +76,6 @@ esac
 Packages land in `target/release/bundle`. All platforms use
 [the file association list](packaging/file-associations.json). The release job
 uses [Minisign](scripts/verify-updater) with the existing signing secrets and
-checks downloaded files against the app's pinned public key. Keep the 4.x
+checks downloaded files against the app's pinned public key. Keep the production
 application identifier and updater key unchanged. Test fresh installs and
 upgrades on each platform before publishing.

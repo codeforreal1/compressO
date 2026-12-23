@@ -38,8 +38,7 @@ You can save Split in a document preset. Page selections, order and rotation sta
 
 ## Install
 
-Choose a file from [GitHub Releases](https://github.com/codeforreal1/compressO/releases).
-The examples use 5.0.0. Substitute the version you downloaded and run commands from the download directory.
+Download installers📦 for the specific platform can be accessed from the [releases](https://github.com/codeforreal1/compressO/releases) page.
 
 ### macOS
 
@@ -54,12 +53,21 @@ brew install --cask codeforreal1/tap/compresso
 To update an existing Homebrew installation, run `brew upgrade --cask codeforreal1/tap/compresso`.
 
 > [!NOTE]
-> CompressO is **not notarized by Apple**. macOS may display a warning the first time you open it.
-> See the [FAQs](#faqs) for the specific message you received and [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445) for more details.
+> By using CompressO, you acknowledge that it's not [notarized](https://developer.apple.com/documentation/security/notarizing_macos_software_before_distribution).
+>
+> Notarization is a "security" feature by Apple.
+> You send binaries to Apple, and they either approve them or not.
+> In reality, notarization is about paying $100 annual fee to Apple and building the app/binaries the way they want it.
+>
+> This is a free & open-source app. Paying the annual fee and notarizing the app to appease Apple is not feasible.
+>
+> The [Homebrew installation script](https://github.com/codeforreal1/homebrew-tap/blob/main/Casks/compresso.rb) is configured to
+> automatically delete `com.apple.quarantine` attribute, that's why the app should work out of the box, without any warnings like 
+> "CompressO is damaged and can't be opened. You should move it to trash." that Apple show as a gatekeeper.
 
 ### Windows
 
-Run `CompressO_5.0.0_x64.exe` on 64-bit Windows. Open a new terminal after installation
+On 64-bit Windows, run the installer ending in `_x64.exe`. Open a new terminal after installation
 to use the `compresso` command.
 
 ### Linux
@@ -67,37 +75,26 @@ to use the `compresso` command.
 Choose one x86-64 package. The package manager installs the required system libraries.
 The Arch `-aur.tar.gz` file contains a build recipe. For a local installation use the compiled package below.
 
+Run these commands from your download folder. Replace `VERSION` with the version shown in the downloaded filename.
+
 | Distribution | Install the downloaded package |
 | --- | --- |
-| Debian or Ubuntu | `sudo apt install ./CompressO_5.0.0_amd64.deb` |
-| Fedora | `sudo dnf install ./CompressO_5.0.0_x86_64.rpm` |
-| Arch Linux | `sudo pacman -U ./compresso-bin-5.0.0-1-x86_64.pkg.tar.zst` |
+| Debian or Ubuntu | `sudo apt install ./CompressO_VERSION_amd64.deb` |
+| Fedora | `sudo dnf install ./CompressO_VERSION_x86_64.rpm` |
+| Arch Linux | `sudo pacman -U ./compresso-bin-VERSION-1-x86_64.pkg.tar.zst` |
 
 For a portable installation, make the AppImage executable and launch it.
 
 ```sh
-chmod +x CompressO_5.0.0_amd64.AppImage
-./CompressO_5.0.0_amd64.AppImage
+chmod +x CompressO_VERSION_amd64.AppImage
+./CompressO_VERSION_amd64.AppImage
 ```
 
-### First launch and upgrades
-
-On first launch, let CompressO unpack and verify its bundled tools.
-When upgrading from 4.x, keep the old app data in place. CompressO looks for your
-settings, saved presets, default choices and watched folders. Existing native settings
-and presets take precedence. The import leaves the old web storage intact.
-
-## Automate repeat jobs
-
-- **Drop Zone** runs jobs from the menu bar or system tray. Linux requires a desktop panel with StatusNotifier support. Clipboard watching is available on macOS and Windows.
-- **Watched folders** process new files while CompressO runs. Choose presets with an automatic save location for unattended jobs.
-- **History** lets you review results and reopen eligible jobs when the input is still available.
-
-### Command line
+## CLI
 
 On macOS and AppImage, open **Settings → CLI & AI Agents → Install**.
 Windows and Linux packages install the command automatically. You can also run
-`./CompressO_5.0.0_amd64.AppImage --cli` with CLI arguments.
+`./CompressO_VERSION_amd64.AppImage --cli` with CLI arguments.
 
 The CLI uses the desktop app's queue, presets and output settings.
 Export a JSON contract from the editor as `web.json` to try these examples.
@@ -118,7 +115,7 @@ Use `compresso contract schema` with `video`, `image`, `audio` or `document` to 
 Use `compresso presets create web.json` to save a reusable contract as a preset.
 One-shot contracts can also include file-specific options such as document page edits.
 
-### MCP server
+## MCP server
 
 Add this entry to a client that supports MCP over standard input and output.
 The client must be able to find `compresso` on its PATH. Connected agents can
@@ -134,19 +131,17 @@ submit jobs and manage presets, settings and watched folders.
 
 ## Tech
 
-CompressO is written in [Rust](https://www.rust-lang.org/) and uses [GPUI](https://github.com/longbridge/gpui-fast) through [GPUI Kit](https://crates.io/crates/gpui-kit) for its native desktop interface.
+CompressO is written in [Rust](https://www.rust-lang.org/)🦀 and uses [GPUI](https://github.com/longbridge/gpui-fast) through [GPUI Kit](https://crates.io/crates/gpui-kit) for its native desktop interface.
 It bundles [FFmpeg](https://ffmpeg.org/) for video and audio, [gifski](https://gif.ski/) for GIFs,
 and [pngquant](https://pngquant.org/) and [jpegoptim](https://github.com/tjko/jpegoptim) for images.
 [DPDFNet](https://github.com/ceva-ip/DPDFNet) removes background noise from speech.
 [Hayro](https://github.com/LaurenzV/hayro) renders PDFs, [lopdf](https://github.com/J-F-Liu/lopdf) edits them,
-and [tinyoffice](https://github.com/OuterSpacee/tinyoffice) handles Office previews and PDF export.
-
-Compression, previews and playback work offline on all three platforms. The built-in updater needs an internet connection to check for and download new versions.
+and [tinyoffice](https://github.com/OuterSpacee/tinyoffice) handles Office previews and PDF export. The app works completely offline and no any network requests is made to/from the app(except for built-in app updates).
 
 ## Development
 
 Run `make dev` from the repository root to start CompressO or `make gallery` to explore the components.
-See the [GPUI development guide](BUILDING.md) for dependencies, build commands and tests.
+See the [development guide](BUILDING.md) for dependencies, build commands and tests.
 When reporting a problem, include the app version, OS, file type and steps to reproduce it.
 Review logs for private filenames and paths before sharing them.
 
