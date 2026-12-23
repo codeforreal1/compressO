@@ -20,6 +20,7 @@ const notes = lines
   .trim()
 assert.ok(notes, 'Empty release notes')
 const body = read('.github/release-template.md')
+  .replaceAll('{{revision}}', process.env.GITHUB_SHA || 'main')
   .replaceAll('{{version}}', version)
   .replaceAll('{{archVersion}}', archVersion)
   .replace('{{changelog}}', () => notes)

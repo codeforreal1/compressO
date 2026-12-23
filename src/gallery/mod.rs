@@ -1,9 +1,7 @@
 //! Dev-only Unified Component Parity Gallery:
 //! `--gallery [button|switch|...] [--theme light|dark] [--accent R,G,B]`
 //!
-//! Renders a left-sidebar Component Gallery matching `src/dev/ComponentGallery.tsx`
-//! 1:1 so every ported component lives in one browsable place for Light/Dark
-//! Before/After comparisons.
+//! Browse the app’s components in light and dark themes.
 
 pub mod button;
 pub mod composites;
@@ -12,6 +10,7 @@ pub mod input;
 pub mod overlays;
 mod progress;
 mod batch;
+mod blur;
 pub mod select;
 pub mod slider;
 pub mod switch;
@@ -47,6 +46,7 @@ pub enum GalleryItem {
     Select,
     Feedback,
     Progress,
+    Blur,
     Overlays,
     Composites,
     Timeline,
@@ -63,6 +63,8 @@ impl GalleryItem {
         Self::Select,
         Self::Feedback,
         Self::Progress,
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
+        Self::Blur,
         Self::Overlays,
         Self::Composites,
         Self::Timeline,
@@ -76,6 +78,7 @@ impl GalleryItem {
             "tabs" | "toggle" | "gliding" => Self::Tabs,
             "input" | "inputs" | "textinput" | "numberinput" => Self::Input,
             "select" => Self::Select,
+            "blur" if blur::SUPPORTED => Self::Blur,
             "batch" | "progress" | "compression" => Self::Progress,
             "feedback" | "card" | "spinner" | "badge" | "tooltip" | "toast" => {
                 Self::Feedback
@@ -102,6 +105,7 @@ impl GalleryItem {
             Self::Select => "select",
             Self::Feedback => "feedback",
             Self::Progress => "progress",
+            Self::Blur => "blur",
             Self::Overlays => "overlays",
             Self::Composites => "composites",
             Self::Timeline => "timeline",
@@ -118,6 +122,7 @@ impl GalleryItem {
             Self::Input => "Inputs",
             Self::Select => "Select",
             Self::Feedback => "Feedback & Display",
+            Self::Blur => crate::i18n::t("nativeUi.compressionProgress.blur"),
             Self::Progress => crate::i18n::t("nativeUi.compressionProgress.title"),
             Self::Overlays => "Overlays & Dialogs",
             Self::Composites => "Settings Composites",
@@ -220,7 +225,7 @@ pub struct ComponentGalleryView {
     pub button_clicks: usize,
     progress: progress::Playback,
     batch: batch::Playback,
-    blur_preview: Option<std::path::PathBuf>,
+    blur_preview: blur::Comparison,
     batch_selected: bool,
     pub switch_state: switch::SwitchGalleryState,
     pub slider_state: slider::SliderGalleryState,
@@ -268,10 +273,6 @@ impl ComponentGalleryView {
             },
         );
         let settings_state = cx.new(|_cx| loaded_settings);
-        // Optional companion built with node gallery-blur/build.mjs.
-        let preview = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("gallery-blur/target/debug")
-            .join(format!("compresso-gallery-blur{}", std::env::consts::EXE_SUFFIX));
         Self {
             active,
             batch_selected,
@@ -280,7 +281,7 @@ impl ComponentGalleryView {
             button_clicks: 0,
             progress: progress::Playback::default(),
             batch: batch::Playback::default(),
-            blur_preview: (cfg!(any(target_os = "macos", target_os = "windows")) && preview.is_file()).then_some(preview),
+            blur_preview: blur::Comparison::default(),
             switch_state: switch::SwitchGalleryState::default(),
             slider_state: slider::SliderGalleryState::default(),
             tabs_state: tabs::TabsGalleryState::default(),
@@ -343,20 +344,12 @@ impl ComponentGalleryView {
             .child(
                 div().flex().justify_center().items_center().gap(px(10.))
                     .child(div().w(px(240.)).child(tabs))
-                    .when_some(self.blur_preview.clone().filter(|_| self.batch_selected), |row, path| {
+                    .when(self.batch_selected && blur::SUPPORTED, |row| {
                         row.child(Button::new("batch-blur-preview").sm().flat()
-                            .label(t("nativeUi.compressionProgress.blur"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let result = std::process::Command::new(&path)
-                                    .arg(crate::i18n::language())
-                                    .arg(if this.dark { "dark" } else { "light" })
-                                    .spawn();
-                                match result {
-                                    Ok(mut child) => {
-                                        std::thread::spawn(move || { let _ = child.wait(); });
-                                    }
-                                    Err(error) => crate::ui::toast::error(cx, error.to_string()),
-                                }
+                            .label(GalleryItem::Blur.label())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active = GalleryItem::Blur;
+                                cx.notify();
                             })))
                     }),
             )
@@ -509,6 +502,7 @@ impl Render for ComponentGalleryView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let tokens = ThemeTokens::new(self.dark, self.accent);
         let content = match self.active {
+            GalleryItem::Blur => self.blur_preview.render(&tokens, window, cx),
             GalleryItem::Progress => self.compression_progress(&tokens, window, cx),
             GalleryItem::Button => button::render_section(self, &tokens, cx),
             GalleryItem::Switch => switch::render_section(self, &tokens, cx),

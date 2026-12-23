@@ -2,7 +2,7 @@
 
 Living status artifact for the Tauri → GPUI parity migration on branch
 `gpui-migration`. Update the checkboxes in the same commit that lands the work.
-PDF and Office implementation notes are in [DOCUMENTS.md](docs/gpui-migration/DOCUMENTS.md).
+PDF and Office implementation notes are in [DOCUMENTS.md](docs/DOCUMENTS.md).
 
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 `[ ]` not started · `Blocked` waiting on an external decision/branch.
@@ -20,7 +20,7 @@ The last [successful draft build](https://github.com/codeforreal1/compressO/acti
 - [x] Checked all 16 catalogs and interpolation placeholders. The expanded GPUI scan covers 921 keys, including 140 subtitle language names. Fixed English text in presets, PDF controls, the native file picker, compression errors, queue counts and large-image warnings.
 - [ ] Check long labels, tooltips and language switching in the packaged UI. Review runtime errors from external tools separately.
 - [ ] Align the beta version in the app manifests, lockfiles and changelog. Verify package names and updater handling for the prerelease.
-- [ ] Complete the [release checklist](#50-release-checklist) and the [packaged acceptance checks](docs/gpui-migration/PARITY_AUDIT.md#features-present-in-source-and-remaining-acceptance-checks). Publish the beta as a manual GitHub prerelease. Keep stable updates separate.
+- [ ] Complete the [release checklist](#50-release-checklist) and the [packaged acceptance checks](docs/PARITY_AUDIT.md#features-present-in-source-and-remaining-acceptance-checks). Publish the beta as a manual GitHub prerelease. Keep stable updates separate.
 
 ## 5.0 parity update
 
@@ -28,7 +28,7 @@ The last [successful draft build](https://github.com/codeforreal1/compressO/acti
 | --- | --- | --- |
 | Video playback | [~] | Hardware scaling falls back per file. Windows and Linux use NV12 for compatible 8-bit SDR previews. Unsupported formats, seeks and live transforms retain BGRA on those platforms. Video opens the output directly. Compare remains image-only. |
 | Progress and saving | [~] | Single-file savings summaries dismiss on click. Batch progress separates completed and cancelled counts. Verify that changing the output name or folder moves the original to Trash only after every output saves, and that merging preserves all inputs. |
-| Denoise Voice | [~] | Opt-in offline denoising via the shared contract. Cancellation, progress and track alignment tested with bundled FFmpeg on macOS. [Model tests and benchmarks](docs/gpui-migration/VOICE_DENOISE.md) passed on macOS and both ARM64 VMs. Full Windows/Linux media runs remain. |
+| Denoise Voice | [~] | Opt-in offline denoising via the shared contract. Cancellation, progress and track alignment tested with bundled FFmpeg on macOS. [Model tests and benchmarks](docs/VOICE_DENOISE.md) passed on macOS and both ARM64 VMs. Full Windows/Linux media runs remain. |
 | History safety | [~] | **Open with same settings** checks the current output and every batch item. An unsaved clip or page blocks reopening even when the group has a saved path. |
 | History restoration | [~] | New single-file and batch entries retain each completed file’s settings, including completed items in a cancelled batch. Reopening restores supported audio and video tag edits and removals, video thumbnails, subtitle tracks and watermarks. Image entries restore static watermarks. |
 | Preset reset | [~] | Reverting an audio or video preset clears custom tags, explicit removals and per-file assets. Saved presets retain the strip/keep preference. |
@@ -455,12 +455,12 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
       after a merge. Page exports preserve originals and can retry a partial
       save. Single and batch history records retain one-shot edits. The
       batch PDF preset dialog is connected. See the verification notes in
-      [DOCUMENTS.md](docs/gpui-migration/DOCUMENTS.md#pdf-verification-2026-12-20).
+      [DOCUMENTS.md](docs/DOCUMENTS.md#pdf-verification-2026-12-20).
 - [x] Office documents (DOCX, PPTX, XLSX) use the shared document settings,
       metadata and output actions. Beta previews use tinyoffice and the native
       PDF viewer. PDF and image exports share the preview layout and page selection, rotation and reordering. PDF outputs support splitting and batch merging. Batch cards retain their SVG icons. Verified
       single and mixed batch compression on macOS with synthetic packages.
-      See [Office verification](docs/gpui-migration/DOCUMENTS.md#office-verification).
+      See [Office verification](docs/DOCUMENTS.md#office-verification).
 - [~] Documents (PDF): backend (`document.rs`/`ooxml.rs`), fork of `gpui-pdf` with CompressO chrome, single PDF screen/settings/info/presets/page outputs, batch document settings/merge/filter/customize, queue/CLI/MCP inspect/render PDF/contract compression, and i18n keys are implemented. Live-smoked: single PDF viewer/zoom/page jump/rotations/page selection/shift-click/drag reorder, lossless/quality/target/DPI/grayscale/metadata/strip settings, standalone/split/image export outputs, output page grid + single-page preview, auto-save/save state, batch PDF merge + batch settings + mixed-batch Documents filter, CLI inspect/renderPdfPage/compress/one-shot document contracts. Remaining follow-ups: interactive Save All failure recovery, history UI, and screen-reader/visual verification. Review round fixes (2026-12-14): header shows "N pages"; PDF scrollbar slim + viewer/page rounded corners (24/12); compact Tauri-style viewer pill with left/right chevrons and proper bounds; preset actions use the same spring width reveal as video/image (revert-only when only page/outside-preset changes; revert turns off page mode); clickable shared Slider marks (Low/Medium/High) in document/video/image; slide-down animation for Modify Pages; normal-weight compact page-selection toolbar + Reset all; right rotate icon asset; range hint as info-icon tooltip; shift-click hint; Save Document Preset modal title/placeholder/hint/locations localized like Tauri. Second review round: split-page single preview uses single-file header styling (plain filename, #1, size, folder→copy icons on the left, no redundant PDF ext, compact Close); page-output grid reuses the batch auto-fit grid and drops duplicate header/footer summary; PDF compression now shows the shared video progress overlay (indeterminate spinner → animated liquid-fill %, shared `compression_progress` component). Tray header: main-window processing replaces the static busy border around the CompressO logo with a small circular progress ring (indeterminate until % arrives, then determinate arc; tooltip shows the exact %); only tracks the main `CompressoApp`, not CLI/watched-folder/drop-queue work. The shared viewer caches rendered pages in anonymous temporary files (512 MiB per viewer) with a 96 MiB RAM target for full pages and 8 MiB for thumbnails. Visible pages and nearby pages stay resident until they leave the viewing window. Closing the viewer releases the cache.
 - [x] PreviewClips polish: read-only clip player with header, per-clip
       save/retry in manual save (see Clips above). Video compare slider
@@ -534,7 +534,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ## 5.0 release checklist
 
-- [~] WebStorage import and fresh tool extraction are implemented. Test upgrades from 4.x with the draft installers, including a CLI-first launch and an existing tool bundle. See the [parity audit](docs/gpui-migration/PARITY_AUDIT.md) for remaining release checks.
+- [~] WebStorage import and fresh tool extraction are implemented. Test upgrades from 4.x with the draft installers, including a CLI-first launch and an existing tool bundle. See the [parity audit](docs/PARITY_AUDIT.md) for remaining release checks.
 - [x] The earlier draft release build succeeded. CI verifies staged updater signatures before finalizing the draft.
 - [ ] Run **Release build** again on the final `gpui-migration` commit. The earlier draft predates the latest changes. Keep publication blocked if any platform build or signature check fails.
 - [ ] Verify clean installs and upgrades on both Mac architectures, Windows x64, Debian/Ubuntu, Fedora, Arch and AppImage. Check signed updater downloads, CLI discovery and document output.
@@ -656,7 +656,7 @@ before uploading them and assembling the updater manifest.
 - **Align with `origin/5.0.0` — DONE**: merged into `gpui-migration` via
   `5fad397` (`0` unmerged commits in `HEAD..origin/5.0.0`). PDF and
   beta Office previews are implemented as described in
-  `docs/gpui-migration/DOCUMENTS.md`.
+  `docs/DOCUMENTS.md`.
 - **Mute disabling audio settings — DONE**: when Volume is 0% (and the
   output isn't an audio extraction / media isn't an audio file), the
   Codec / Channels / Bitrate / Tracks inputs are disabled in GPUI too

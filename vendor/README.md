@@ -14,7 +14,7 @@ The app's BackdropBlur paints a flat quad with a reserved transparent border col
 
 Each backdrop-capable renderer splits the batch at that quad, copies a bounded crop of the already painted surface, builds its mip chain, and samples it with a tent filter before painting the foreground. The scratch texture belongs to the renderer. Metal resumes the render pass with depth and clip state intact. Direct3D skips partial redraw for frames with a backdrop and reserves t14 for the texture, separate from the t15 rounded clip mask. An unbound texture leaves the theme fill in place.
 
-When upgrading GPUI, rebase the marked changes onto the new renderer sources. Check a scrolled batch with rounded clipping at standard and high DPI. Relaunch with `COMPRESSO_DISABLE_BACKDROP_BLUR=1` to test the solid fallback. The separate BumpyClock comparison gallery remains a development reference only.
+When upgrading GPUI, rebase the marked changes onto the new renderer sources. Check a scrolled batch with rounded clipping at standard and high DPI. Relaunch with `COMPRESSO_DISABLE_BACKDROP_BLUR=1` to test the solid fallback. Use the component gallery’s Blur page on macOS or Windows to compare the production backdrop with a solid surface.
 
 The main app and gallery enable `native-popup-blur` on macOS and Windows.
 In-window overlays use the shader above. Popups that extend past the window use

@@ -1,5 +1,5 @@
 <div align="center">
-  <img width="100" height="100" src="https://github.com/codeforreal1/compressO/blob/main/public/logo.png?raw=true" alt="CompressO logo">
+  <img width="100" height="100" src="https://github.com/codeforreal1/compressO/blob/{{revision}}/assets/images/logo.png?raw=true" alt="CompressO logo">
   <h1 align="center">CompressO</h1>
 </div>
 

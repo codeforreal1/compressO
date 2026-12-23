@@ -7,8 +7,8 @@ Unicode true
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\CompressO"
 !define APPKEY "Software\Code For Real\CompressO"
 !define CLASSES "Software\Classes"
-!define MUI_ICON "../../icons/icon.ico"
-!define MUI_UNICON "../../icons/icon.ico"
+!define MUI_ICON "../../assets/app-icons/icon.ico"
+!define MUI_UNICON "../../assets/app-icons/icon.ico"
 
 Name "CompressO"
 OutFile "../../target/release/bundle/nsis/CompressO_${VERSION}_x64-setup.exe"

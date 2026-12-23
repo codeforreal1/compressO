@@ -1,19 +1,4 @@
-//! CompressO theme mapping for the GPUI spike (Milestone 3).
-//!
-//! Source of truth (read-only): `tailwind.config.ts` + `src/global.css`.
-//!   --font-poppins: "Poppins", system-ui, … (bundled Poppins TTFs)
-//!   --color-primary:   255 132 0    (orange — buttons, links, selection)
-//!   --color-secondary: 255 106 231  (pink accent)
-//!   --color-black1:    0 0 0        (dark background)
-//!   --color-gray1:     194 194 194
-//!   --color-white1:    255 255 255  (light background)
-//! Dark surfaces in the React app: zinc-800 borders (`dark:border-zinc-800`),
-//! zinc-900 raised surfaces (`dark:bg-zinc-900`); radii: rounded-xl panels
-//! (12px), dropzone rounded-3xl (24px, DashedBorder radius=24).
-//!
-//! `apply()` maps these onto GPUI Kit `Theme` as far as the 0.13 API allows;
-//! the exact field names are filled in from the local registry source after
-//! the first fetch (see docs/gpui-migration/progress.md).
+//! CompressO theme colors and their mapping to GPUI Kit.
 
 /// RGBA color as 0..=255 components (converted to gpui `Rgba`/`Hsla` at use).
 #[derive(Debug, Clone, Copy, PartialEq)]

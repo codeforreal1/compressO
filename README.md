@@ -1,5 +1,5 @@
 <div align="center">
-  <img width="112" height="112" src="public/app-icon-dark.png" alt="CompressO logo">
+  <img width="112" height="112" src="assets/branding/app-icon-dark.png" alt="CompressO logo">
   <h1>CompressO</h1>
   <p>Compress video, images, audio and documents on your computer.</p>
   <a href="https://github.com/codeforreal1/compressO/releases">Downloads</a> ·

@@ -98,7 +98,7 @@ define_icons! {
     Zoom => "zoom.svg",
 }
 
-/// Embedded raster image assets (from `public/`).
+/// Embedded raster image assets (from `assets/images/`).
 pub const EMBEDDED_IMAGES: &[(&str, &[u8])] = &[
     ("images/logo.png", include_bytes!("../../assets/images/logo.png")),
     (

@@ -42,6 +42,8 @@ node scripts/check-i18n.mjs
 node --test tests/test-dependency-sources.mjs tests/test-updater-assets.mjs
 ```
 
+On macOS and Windows, append `blur` to the gallery command to open the side-by-side blur comparison.
+
 Development builds resolve the [bundled tools](bin) for the current platform.
 Keep the pinned files intact. See [tool bundles](docs/tool-bundles.md).
 

@@ -24,7 +24,7 @@ cargo test --locked --manifest-path scripts/verify-updater/Cargo.toml
 
 Run the relevant checks and smoke-test changed interactions. For UI work check single
 and batch editing, navigation, saving, cancellation and any affected automation paths.
-Keep dev servers separate. The website has its own launch configuration. Port 3002
+Keep dev servers separate. Run the website with `pnpm --dir website dev`. Port 3002
 belongs to the separate Iris project.
 
 ## Local worktrees

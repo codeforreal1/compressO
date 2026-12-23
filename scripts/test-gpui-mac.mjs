@@ -100,7 +100,7 @@ try {
   const input = path.join(profile, 'sample.png')
   const out = path.join(profile, 'out')
   fs.mkdirSync(out)
-  fs.copyFileSync(path.join(root, 'icons/128x128.png'), input)
+  fs.copyFileSync(path.join(root, 'assets/app-icons/128x128.png'), input)
 
   app = spawn(path.join(bin, 'CompressO'), ['--background'], {
     env,

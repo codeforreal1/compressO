@@ -30,7 +30,7 @@ for size in 32 64 128 256; do
   icon="${size}x${size}"
   source="$icon"
   if [ "$size" = 256 ]; then source=128x128@2x; fi
-  install -Dm644 "icons/$source.png" "$tree/usr/share/icons/hicolor/$icon/apps/CompressO.png"
+  install -Dm644 "assets/app-icons/$source.png" "$tree/usr/share/icons/hicolor/$icon/apps/CompressO.png"
 done
 desktop="$tree/usr/share/applications/CompressO.desktop"
 mime=$(node -p "[...new Set(require('./packaging/file-associations.json').map(a=>a.mimeType))].join(';')")

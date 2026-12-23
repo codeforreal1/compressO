@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(__dirname, '..')
 const TOOL_BUNDLE_DIR = path.join(ROOT, 'tool-bundle')
-const ICON_ICNS = path.join(ROOT, 'icons', 'icon.icns')
+const ICON_ICNS = path.join(ROOT, 'assets', 'app-icons', 'icon.icns')
 
 const argv = process.argv.slice(2)
 const args = new Set(argv)
