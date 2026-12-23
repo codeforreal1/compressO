@@ -126,8 +126,8 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Install the GPUI toolchain
-        run: rustup toolchain install nightly --profile minimal --target ${{ matrix.target }}
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install --profile minimal --target ${{ matrix.target }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -360,7 +360,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$DRAFT_TAG" latest.json --clobber
 
-      - uses: dtolnay/rust-toolchain@nightly
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install --profile minimal
 
       - name: Test updater manifest mappings
         run: node --test tests/test-updater-assets.mjs

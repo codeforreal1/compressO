@@ -253,7 +253,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         std::fs::create_dir(root.join("sub")).unwrap();
-        for name in ["sub/file.PPTX", "video.MP4", "ignore.txt", "explicit.txt"] {
+        let slide = root.join("sub").join("file.PPTX");
+        std::fs::write(&slide, []).unwrap();
+        for name in ["video.MP4", "ignore.txt", "explicit.txt"] {
             std::fs::write(root.join(name), []).unwrap();
         }
         let path = |name: &str| root.join(name).to_string_lossy().into_owned();
@@ -264,7 +266,7 @@ mod tests {
             expand_import_paths(inputs),
             [
                 path("explicit.txt"),
-                path("sub/file.PPTX"),
+                slide.to_string_lossy().into_owned(),
                 path("video.MP4")
             ]
         );

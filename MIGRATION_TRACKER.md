@@ -574,7 +574,7 @@ renderer. The preview runs from a separate directory with the bundled CLI
 next to the application and the pinned x64 tools in `bin`.
 
 - From the repository root, build with `cargo build --locked --target x86_64-pc-windows-msvc --bin CompressO`.
-  Run Cargo in that directory so it picks up the nightly toolchain and the
+  Run Cargo in that directory so it picks up the pinned Rust toolchain and the
   target-specific MSVC flags in `.cargo/config.toml`.
 - Run `cargo test --locked --target x86_64-pc-windows-msvc --bin CompressO`.
   With matching pinned codecs, repeat with `core::image_codecs::tests -- --ignored`.
