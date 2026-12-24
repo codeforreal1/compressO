@@ -4,7 +4,7 @@
 
 **CompressO now runs on GPUI on macOS, Windows and Linux.** The new desktop app has a native Rust interface and uses bundled FFmpeg for video and audio previews.
 
-**The Linux AppImage download is about 65% smaller.** It went from 202 MB in 4.3.0 to about 71 MB in this beta, saving roughly 131 MB per download. The AppImage no longer needs to ship WebKit for playback. It still includes the compression tools for offline use.
+**The Linux AppImage download is about 65% smaller.** It went from 202 MB in 4.3.0 to about 71 MB in a recent 5.0 test build, saving roughly 131 MB per download. The AppImage no longer needs to ship WebKit for playback. It still includes the compression tools for offline use.
 
 #### Upgrading from 4.x
 
@@ -64,6 +64,7 @@
 - **Linux** — Open the Drop Zone from a compatible system tray. On GNOME with AppIndicator, choose **Drop Zone** from the tray menu. Window placement depends on the desktop.
 - **Linux** — CompressO now draws a compact, draggable title bar with window controls when the desktop lets apps manage their own window decorations.
 - **macOS and Windows** — Added frosted backgrounds to floating controls and batch summaries. Dropdowns and popovers can extend beyond the window edge.
+- **Windows** — Upgrading from 4.x now correctly reuses the existing installation folder when the saved path contains quotes. This keeps the desktop app and CLI on the same version. Silent uninstall is also supported.
 - **Windows** — Integrated the window controls into the app and fixed console windows appearing during video playback and seeking.
 - **macOS** — Native application menus follow the selected language. Login and CLI launches can run without opening the main window.
 

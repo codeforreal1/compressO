@@ -3,6 +3,9 @@
   <h1 align="center">CompressO</h1>
 </div>
 
+{{betaNotice}}
+### Downloads
+
 - `CompressO_{{version}}_aarch64.dmg` — Macs with Apple silicon
 - `CompressO_{{version}}_x64.dmg` — Macs with Intel processors
 - `CompressO_{{version}}_x64.exe` — Windows (x64)
@@ -14,7 +17,7 @@
 
 ### Upgrade
 
-Download the file for your platform from **Assets** below.{{betaNotice}}
+Download the file for your platform from **Assets** below.
 
 If you’re upgrading from 4.x, keep your app data in place. On first launch, let CompressO import your settings, presets and watched folders and verify its bundled tools.
 
@@ -22,7 +25,7 @@ For the latest stable version, visit the [website](https://compresso.codeforreal
 
 ### Homebrew (macOS only)
 
-Install the {{channel}} release once the [Homebrew tap](https://github.com/codeforreal1/homebrew-tap) has updated.
+{{caskNotice}}Install the {{channel}} release once the [Homebrew tap](https://github.com/codeforreal1/homebrew-tap) has updated.
 
 ```sh
 brew install --cask codeforreal1/tap/{{cask}}

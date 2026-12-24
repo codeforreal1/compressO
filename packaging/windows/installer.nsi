@@ -14,7 +14,6 @@ Name "CompressO"
 OutFile "..\..\target\release\bundle\nsis\CompressO_${VERSION}_x64-setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\CompressO"
-InstallDirRegKey HKCU "${APPKEY}" ""
 SetCompressor /SOLID lzma
 SetCompressorDictSize 32
 !insertmacro MUI_PAGE_DIRECTORY
@@ -29,7 +28,19 @@ Var RestartApp
 Function .onInit
   SetRegView 64
   ReadRegStr $1 HKCU "${UNINSTALL}" "InstallLocation"
-  ${If} $1 != ""
+  ${If} $1 == ""
+    ReadRegStr $1 HKCU "${APPKEY}" ""
+  ${EndIf}
+  ; Tauri stored a quoted path. NSIS strips the drive colon if quotes remain.
+  StrCpy $2 $1 1
+  StrCpy $3 $1 1 -1
+  ${If} $2 == '"'
+  ${AndIf} $3 == '"'
+    StrCpy $1 $1 -1 1
+  ${EndIf}
+  ${GetRoot} "$1" $2
+  ${If} $2 != ""
+  ${AndIf} ${FileExists} "$1\CompressO.exe"
     StrCpy $INSTDIR $1
   ${EndIf}
   ${GetParameters} $0
@@ -86,6 +97,7 @@ Section "CompressO"
   WriteRegStr HKCU "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL}" "DisplayIcon" "$INSTDIR\CompressO.exe"
   WriteRegStr HKCU "${UNINSTALL}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegStr HKCU "${UNINSTALL}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   WriteRegStr HKCU "${CLASSES}\CompressO.Media\shell\open\command" "" '"$INSTDIR\CompressO.exe" "%1"'
   !insertmacro RegisterExtensions
   CreateShortcut "$SMPROGRAMS\CompressO.lnk" "$INSTDIR\CompressO.exe"

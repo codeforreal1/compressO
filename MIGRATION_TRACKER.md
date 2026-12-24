@@ -1,7 +1,7 @@
 # GPUI Migration Tracker
 
 Living status artifact for the Tauri → GPUI parity migration on branch
-`gpui-migration`. Update the checkboxes in the same commit that lands the work.
+`5.0.0`. Update the checkboxes in the same commit that lands the work.
 PDF and Office implementation notes are in [DOCUMENTS.md](docs/DOCUMENTS.md).
 
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
@@ -12,7 +12,7 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - [x] Move the GPUI desktop workspace to the repository root. The last checkout containing the legacy desktop sources is `cd296f77`. The website builds separately.
 
 
-The last [successful draft build](https://github.com/codeforreal1/compressO/actions/runs/50996951456) used `28a8b078`. The playback fixes at `3dec8564` are 12 commits newer. Build a fresh candidate before distribution.
+The [last successful draft build](https://github.com/codeforreal1/compressO/actions/runs/51357262195) predates the beta version change and Windows installer fixes. Build a fresh candidate before distribution.
 
 - [x] Build the desktop app, CLI/MCP, translations and offline tools from the standalone GPUI workspace. The Apple Silicon DMG and packaged profile migration passed in isolation.
 - [ ] Exercise the native NSIS installer on Windows, Linux packaging and signed updates in a fresh draft. Repeat the signed release checks before beta.
@@ -20,7 +20,7 @@ The last [successful draft build](https://github.com/codeforreal1/compressO/acti
 - [ ] **Audio waveforms on Windows and Linux** — Repeat the speech, seek, resize and trimmed output checks in the packaged apps.
 - [x] Checked all 16 catalogs and interpolation placeholders. The expanded GPUI scan covers 921 keys, including 140 subtitle language names. Fixed English text in presets, PDF controls, the native file picker, compression errors, queue counts and large-image warnings.
 - [ ] Check long labels, tooltips and language switching in the packaged UI. Review runtime errors from external tools separately.
-- [ ] Align the beta version in the app manifests, lockfiles and changelog. Verify package names and updater handling for the prerelease.
+- [x] Align the beta version in the app manifests, lockfiles and changelog. Verify package names and updater handling for the prerelease.
 - [ ] Complete the [release checklist](#50-release-checklist) and the [packaged acceptance checks](docs/PARITY_AUDIT.md#features-present-in-source-and-remaining-acceptance-checks). Publish the beta as a manual GitHub prerelease. Keep stable updates separate.
 
 ## 5.0 parity update
@@ -537,9 +537,16 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 - [~] WebStorage import and fresh tool extraction are implemented. Test upgrades from 4.x with the draft installers, including a CLI-first launch and an existing tool bundle. See the [parity audit](docs/PARITY_AUDIT.md) for remaining release checks.
 - [x] The earlier draft release build succeeded. CI verifies staged updater signatures before finalizing the draft.
-- [ ] Run **Release build** again on the final `gpui-migration` commit. The earlier draft predates the latest changes. Keep publication blocked if any platform build or signature check fails.
+- [ ] Run **Release build** again on the final `5.0.0` commit. The earlier draft predates the latest changes. Keep publication blocked if any platform build or signature check fails.
 - [ ] Verify clean installs and upgrades on both Mac architectures, Windows x64, Debian/Ubuntu, Fedora, Arch and AppImage. Check signed updater downloads, CLI discovery and document output.
 - [x] Updated [README.md](README.md) for GPUI, first launch, Office previews, Linux tray support, Fedora and Arch installation, and package updates.
+
+- [x] Verified a local 4.3.0 → 5.0.0 WinGet upgrade with the repackaged Windows installer, including the app, CLI and silent uninstall. Repeat with the actual beta installer before publishing.
+
+### After the first stable GPUI release
+
+- [ ] **Submit CompressO to WinGet for the first time.** After publishing the stable GitHub release, download the `winget-<version>` artifact, [test the manifests on Windows](BUILDING.md#winget-for-windows-stable-releases) and open a pull request in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). The workflow only prepares the files. Skip beta releases.
+- [ ] Once Microsoft accepts and indexes the package, verify `winget install --id CodeForReal.CompressO --exact` in a clean Windows VM before adding the command to the README.
 
 ### macOS migration test (Apple Silicon)
 

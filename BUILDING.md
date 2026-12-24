@@ -103,3 +103,28 @@ Publish the draft in the GitHub UI. A workflow publishing with the built-in
 completion after dispatch. To recover from a missed or failed update, run
 **Update CompressO** manually in the tap with the exact tag and matching Beta
 checkbox. Leave **Beta** unchecked for stable releases.
+
+### WinGet for Windows stable releases
+
+The [Prepare WinGet manifests workflow](.github/workflows/winget.yml) runs on
+published stable releases or manually for an exact published stable tag. It checks
+the public x64 installer against GitHub's SHA-256 digest, then produces a
+`winget-<version>` artifact. Drafts and prereleases are excluded. No additional
+token is needed to prepare the files. This workflow does not submit them.
+
+Before submitting, extract the artifact in a clean Windows test VM. From the
+extracted directory, substitute the stable version for `VERSION` and run:
+
+```powershell
+$manifest = ".\manifests\c\CodeForReal\CompressO\VERSION"
+winget validate --manifest $manifest
+winget install --manifest $manifest --silent
+winget list --name CompressO
+```
+
+Local manifest installation requires administrator approval for the WinGet
+`LocalManifestFiles` setting. Verify the app launches, open a new terminal to
+check `compresso --version`, and test upgrades and uninstall in the VM.
+Submit the version directory in a pull request following the
+[WinGet submission guide](https://learn.microsoft.com/en-us/windows/package-manager/package/winget-validation).
+Only advertise the install command after the package is accepted and indexed.

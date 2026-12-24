@@ -1,0 +1,41 @@
+name: Prepare WinGet manifests
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published stable tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && !github.event.release.draft)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: node --test tests/test-winget.mjs
+      - name: Verify public installer and prepare manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version || github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+          jq -e --arg tag "$TAG" '.tag_name == $tag and .draft == false and .prerelease == false' release.json
+          curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/CompressO_${TAG}_x64.exe" -o installer.exe
+          node scripts/winget.mjs release.json installer.exe winget
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-${{ inputs.version || github.event.release.tag_name }}
+          path: winget/
+          if-no-files-found: error

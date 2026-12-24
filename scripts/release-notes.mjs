@@ -24,7 +24,10 @@ const body = read('.github/release-template.md')
   .replaceAll('{{channel}}', beta ? 'beta' : 'stable')
   .replaceAll('{{cask}}', beta ? 'compresso@beta' : 'compresso')
   .replace('{{betaNotice}}', beta
-    ? ' The in-app updater only offers stable releases. If switching from stable via Homebrew, quit CompressO and uninstall the stable cask without `--zap` to keep your app data.'
+    ? '**Beta release.** Download the installer below or use Homebrew on macOS. The in-app updater only offers stable releases.\n'
+    : '')
+  .replace('{{caskNotice}}', beta
+    ? 'Switching from stable? Quit CompressO and run `brew uninstall --cask compresso` first. Leave out `--zap` to keep your app data.\n\n'
     : '')
   .replaceAll('{{revision}}', process.env.GITHUB_SHA || 'main')
   .replaceAll('{{version}}', version)
