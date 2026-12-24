@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,4 +47,30 @@ test('release verifier matches the generated update manifest and rejects platfor
   platforms['linux-x86_64'].signature = 'fixture'
   platforms['darwin-aarch64'] = platforms['darwin-x86_64']
   assert.throws(files, assert.AssertionError)
+})
+
+test('release notes use the matching Homebrew cask for every command', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'compresso-notes-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  mkdirSync(join(dir, '.github'))
+  copyFileSync('.github/release-template.md', join(dir, '.github/release-template.md'))
+  mkdirSync(join(dir, 'scripts', 'verify-updater'), { recursive: true })
+  const script = join(dir, 'scripts/release-notes.mjs')
+  copyFileSync('scripts/release-notes.mjs', script)
+  copyFileSync('scripts/version.mjs', join(dir, 'scripts/version.mjs'))
+  copyFileSync('scripts/verify-updater/assets.mjs', join(dir, 'scripts/verify-updater/assets.mjs'))
+  for (const [version, token] of [['5.0.0-beta.1', 'compresso@beta'], ['5.0.0', 'compresso']]) {
+    writeFileSync(join(dir, 'Cargo.toml'), `[workspace.package]\nversion = "${version}"`)
+    writeFileSync(join(dir, 'CHANGELOG.md'), `### ${version}\nRelease notes\n`)
+    const body = execFileSync(process.execPath, [script], {
+      cwd: dir, encoding: 'utf8', env: { ...process.env, VERSION: version },
+    })
+    const install = `brew install --cask codeforreal1/tap/${token}`
+    assert.deepEqual(body.match(/^brew .+$/gm), [
+      install,
+      `brew upgrade --cask codeforreal1/tap/${token}`,
+      `brew uninstall --cask --force ${token}`,
+      install,
+    ])
+  }
 })

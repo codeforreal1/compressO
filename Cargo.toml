@@ -140,4 +140,4 @@ gpui-fast-wgpu = { path = "vendor/gpui-fast-wgpu" }
 members = ["crates/cli", "crates/dpdfnet"]
 
 [workspace.package]
-version = "5.0.0"
+version = "5.0.0-beta.1"

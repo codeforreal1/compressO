@@ -537,6 +537,8 @@ mod tests {
 
     #[test]
     fn semver_comparison_handles_v_prefix() {
+        assert!(is_newer_version("5.0.0-beta.1", "5.0.0").unwrap());
+        assert!(!is_newer_version("5.0.0", "5.0.0-beta.1").unwrap());
         assert!(is_newer_version("5.0.0", "5.0.1").unwrap());
         assert!(is_newer_version("5.0.0", "v5.1.0").unwrap());
         assert!(!is_newer_version("5.0.0", "5.0.0").unwrap());

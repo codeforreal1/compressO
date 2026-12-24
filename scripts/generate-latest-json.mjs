@@ -34,7 +34,7 @@ function getChangelog(version) {
   const content = fs.readFileSync(changelogPath, 'utf-8')
   const lines = content.split('\n')
   const versionLineIndex = lines.findIndex((line) =>
-    line.trim().startsWith(`### ${version}`),
+    line.trim() === `### ${version}`,
   )
   if (versionLineIndex === -1) {
     console.warn(`Warning: Version ${version} not found in CHANGELOG.md`)

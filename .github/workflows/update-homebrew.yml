@@ -1,0 +1,36 @@
+name: Update Homebrew after publication
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.repository == 'codeforreal1/compressO' && !github.event.release.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the published tag to the Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
+          BETA: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::Set HOMEBREW_TAP_TOKEN in CompressO Actions secrets. See BUILDING.md."
+            exit 1
+          fi
+          pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ "$BETA" == true ]]; then
+            pattern='^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$'
+          fi
+          if [[ ! "$TAG" =~ $pattern ]]; then
+            echo "::error::The release tag does not match the selected stable or beta channel."
+            exit 1
+          fi
+          jq -n --arg version "$TAG" --argjson beta "$BETA" \
+            '{ref: "main", inputs: {version: $version, beta: $beta}}' |
+            gh api --method POST repos/codeforreal1/homebrew-tap/actions/workflows/update-compresso.yml/dispatches --input -
+          echo "Dispatched $TAG. [Check the tap workflow](https://github.com/codeforreal1/homebrew-tap/actions/workflows/update-compresso.yml)." >> "$GITHUB_STEP_SUMMARY"

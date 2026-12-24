@@ -19,7 +19,13 @@ const notes = lines
   .join('\n')
   .trim()
 assert.ok(notes, 'Empty release notes')
+const beta = /-beta\.\d+$/.test(version)
 const body = read('.github/release-template.md')
+  .replaceAll('{{channel}}', beta ? 'beta' : 'stable')
+  .replaceAll('{{cask}}', beta ? 'compresso@beta' : 'compresso')
+  .replace('{{betaNotice}}', beta
+    ? ' The in-app updater only offers stable releases. If switching from stable via Homebrew, quit CompressO and uninstall the stable cask without `--zap` to keep your app data.'
+    : '')
   .replaceAll('{{revision}}', process.env.GITHUB_SHA || 'main')
   .replaceAll('{{version}}', version)
   .replaceAll('{{archVersion}}', archVersion)

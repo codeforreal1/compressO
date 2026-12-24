@@ -49,7 +49,7 @@ chmod -R a+rX "$tree"
 mkdir "$tree/DEBIAN"
 cat > "$tree/DEBIAN/control" <<CONTROL
 Package: compress-o
-Version: $version
+Version: ${version//-/\~}
 Architecture: amd64
 Maintainer: Code For Real <noreply@users.noreply.github.com>
 Section: video

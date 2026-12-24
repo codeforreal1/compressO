@@ -81,3 +81,25 @@ uses [Minisign](scripts/verify-updater) with the existing signing secrets and
 checks downloaded files against the app's pinned public key. Keep the production
 application identifier and updater key unchanged. Test fresh installs and
 upgrades on each platform before publishing.
+
+### Homebrew publication
+
+The [release listener](.github/workflows/update-homebrew.yml) runs when a release
+is published on GitHub, including a prerelease published from a draft. Draft builds
+alone do nothing. The listener dispatches the exact tag to the
+[tap workflow](https://github.com/codeforreal1/homebrew-tap/actions/workflows/update-compresso.yml).
+Stable tags such as `5.0.0` update `compresso` and its versioned copy. Prereleases
+such as `5.0.0-beta.1` update only `compresso@beta`. Other tag formats fail closed.
+
+Before the first publication, land the tap workflow on its default branch and
+include the listener in the release commit. Create a fine-grained GitHub token
+restricted to `codeforreal1/homebrew-tap` with **Actions → Read and write**.
+Save it as the Actions repository secret `HOMEBREW_TAP_TOKEN` in
+`codeforreal1/compressO`. Rotate it before expiry. The tap uses its own
+`GITHUB_TOKEN` to commit the casks.
+
+Publish the draft in the GitHub UI. A workflow publishing with the built-in
+`GITHUB_TOKEN` will not trigger this release listener. Check the tap run for
+completion after dispatch. To recover from a missed or failed update, run
+**Update CompressO** manually in the tap with the exact tag and matching Beta
+checkbox. Leave **Beta** unchecked for stable releases.

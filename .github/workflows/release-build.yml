@@ -391,6 +391,8 @@ jobs:
           for id in $(jq -r '.[].id' <<< "$existing"); do
             gh api -X DELETE "$releases/$id"
           done
+          prerelease=false
+          if [[ "$VERSION" == *-* ]]; then prerelease=true; fi
           gh api -X PATCH "$releases/$DRAFT_ID" -f tag_name="$VERSION" -f name="$VERSION" \
-            -f target_commitish="$GITHUB_SHA" -F draft=true \
+            -f target_commitish="$GITHUB_SHA" -F draft=true -F prerelease="$prerelease" \
             --jq 'select(.draft == true) | .html_url' | tee -a "$GITHUB_STEP_SUMMARY"

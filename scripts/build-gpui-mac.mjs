@@ -168,6 +168,10 @@ const extXml = supportedExts
   .map((e) => `          <string>${e}</string>`)
   .join('\n')
 
+// Apple's bundle keys use a numeric release and a compact beta build suffix.
+// The app, updater and download names continue to use the full Cargo version.
+const bundleRelease = version.split('-')[0]
+const bundleBuild = version.replace(/-beta\.(\d+)$/, 'b$1')
 const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -189,9 +193,9 @@ const infoPlist = `<?xml version="1.0" encoding="UTF-8"?>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>${version}</string>
+  <string>${bundleRelease}</string>
   <key>CFBundleVersion</key>
-  <string>${version}</string>
+  <string>${bundleBuild}</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.video</string>
   <key>LSMinimumSystemVersion</key>

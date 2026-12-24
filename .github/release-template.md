@@ -14,25 +14,31 @@
 
 ### Upgrade
 
-Download the file for your platform from **Assets** below. For a beta, install it manually. The in-app updater and Homebrew follow stable releases.
+Download the file for your platform from **Assets** below.{{betaNotice}}
 
 If you’re upgrading from 4.x, keep your app data in place. On first launch, let CompressO import your settings, presets and watched folders and verify its bundled tools.
 
 For the latest stable version, visit the [website](https://compresso.codeforreal.com/#download) or [GitHub Releases](https://github.com/codeforreal1/compressO/releases/latest).
 
-### Upgrade via Homebrew (macOS only)
+### Homebrew (macOS only)
 
-To upgrade the stable Homebrew installation, run the following command.
+Install the {{channel}} release once the [Homebrew tap](https://github.com/codeforreal1/homebrew-tap) has updated.
+
+```sh
+brew install --cask codeforreal1/tap/{{cask}}
+```
+
+If you already have the {{channel}} cask installed, upgrade it instead.
 
 ```
-brew upgrade --cask codeforreal1/tap/compresso
+brew upgrade --cask codeforreal1/tap/{{cask}}
 ```
 
 If you see the error `It seems the App source '/Applications/CompressO.app' is not there.`, reinstall the cask.
 
 ```
-brew uninstall --cask --force compresso
-brew install --cask codeforreal1/tap/compresso
+brew uninstall --cask --force {{cask}}
+brew install --cask codeforreal1/tap/{{cask}}
 ```
 
 # Changelog
