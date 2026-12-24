@@ -1057,6 +1057,7 @@
     "limitation_mov": "MOV dosyaları açıklamayı veya özeti saklayamaz.",
     "limitation_avi": "AVI dosyaları açıklamayı, özeti veya oluşturma tarihini saklayamaz.",
     "limitation_ts": "TS dosyaları yalnızca başlığı saklayabilir. Diğer ayrıntılar kaydedilmez.",
+    "stripFileDates": "Dosya tarihlerini kaldır",
     "strip": "Meta Verileri Kaldır",
     "keepHint": "Orijinali korumak için alanı boş bırakın",
     "removeHint": "Veya orijinali kaldırmak için bir boşluk ekleyin",

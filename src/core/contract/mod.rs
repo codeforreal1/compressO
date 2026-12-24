@@ -616,6 +616,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_dates_are_stripped_unless_preservation_is_requested() {
+        for media in ["video", "audio", "image", "document"] {
+            let mut input = json!({"version":1, "mediaType":media, "name":"Dates", "settings":{}});
+            let normalize = |input: &Value| validate_and_normalize_contract(input, ValidationMode::Preset, true);
+            let legacy = normalize(&input).contract.unwrap();
+            assert_eq!(legacy["settings"]["stripFileDates"], true);
+            input["settings"]["stripFileDates"] = json!(false);
+            let contract = normalize(&input).contract.unwrap();
+            let preset = translate::contract_to_preset("dates".into(), &contract);
+            assert_eq!(preset.settings["stripFileDates"], false);
+            assert_eq!(translate::preset_to_contract(&preset), contract);
+            input["settings"]["stripFileDates"] = json!("true");
+            assert!(!normalize(&input).ok);
+        }
+    }
+
+    #[test]
     fn round_trips_default_contracts_through_preset_translation() {
         for (mt, def) in [
             ("video", default_video_contract()),
@@ -851,7 +868,14 @@ mod tests {
             .unwrap()
             .iter()
             .any(|v| v == "mp4"));
-        assert!(legacy["contractSchemas"]["video"].is_object());
+        for media in ["video", "image", "audio", "document"] {
+            let schema = &legacy["contractSchemas"][media];
+            let key = "/properties/settings/properties/stripFileDates";
+            let field = schema.pointer(key).unwrap();
+            assert_eq!(field["type"], "boolean");
+            assert_eq!(field["default"], true);
+            assert_eq!(get_contract_json_schema(media, false).pointer(key), Some(field));
+        }
         assert!(legacy["contractCapabilities"]["formats"]["video"].is_array());
         assert!(!upgrade_legacy_cli_settings(&mut legacy));
     }

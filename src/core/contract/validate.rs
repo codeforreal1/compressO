@@ -1205,6 +1205,7 @@ fn validate_video_settings(
     reject_unknown_keys(
         raw,
         &[
+            "stripFileDates",
             "format",
             "compression",
             "speed",
@@ -1672,7 +1673,7 @@ fn validate_image_settings(
     };
     reject_unknown_keys(
         raw,
-        &["format", "compression", "stripMetadata", "image", "svg"],
+        &["stripFileDates", "format", "compression", "stripMetadata", "image", "svg"],
         "/settings",
         errors,
     );
@@ -1976,7 +1977,7 @@ fn validate_audio_only_settings(
     };
     reject_unknown_keys(
         raw,
-        &["format", "compression", "speed", "metadata", "audio"],
+        &["stripFileDates", "format", "compression", "speed", "metadata", "audio"],
         "/settings",
         errors,
     );
@@ -2346,6 +2347,7 @@ fn validate_document_settings(
     reject_unknown_keys(
         raw,
         &[
+            "stripFileDates",
             "format",
             "compression",
             "stripMetadata",
@@ -2642,12 +2644,18 @@ pub fn validate_and_normalize_contract(
 
     let output = validate_output(obj.get("output"), "/output", &mut errors, &mut warnings);
     let mt = media_type.unwrap_or("video");
-    let settings = match mt {
+    let mut settings = match mt {
         "image" => validate_image_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
         "audio" => validate_audio_only_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
         "document" => validate_document_settings(obj.get("settings"), mode, &mut errors),
         _ => validate_video_settings(obj.get("settings"), mode, &mut errors, &mut warnings),
     };
+
+    let strip_dates = obj.get("settings").and_then(|v| v.get("stripFileDates"));
+    if strip_dates.is_some_and(|v| !v.is_boolean()) {
+        add_error(&mut errors, "/settings/stripFileDates", "invalidType", "stripFileDates must be a boolean.", None);
+    }
+    settings["stripFileDates"] = json!(strip_dates.and_then(Value::as_bool).unwrap_or(true));
 
     if !errors.is_empty() {
         return ValidationResult {

@@ -163,6 +163,9 @@ impl StoredPreset {
         if self.settings.pointer("/audioConfig/denoiseVoice").and_then(Value::as_bool) == Some(true) {
             parts.push(t_or("presets.summary.voiceDenoised", "Voice denoised").to_string());
         }
+        if self.settings.get("stripFileDates").and_then(Value::as_bool) == Some(true) {
+            parts.push(crate::i18n::t("metadata.stripFileDates").to_string());
+        }
         if let Some(strip) = self
             .settings
             .get("shouldStripMetadata")

@@ -1057,6 +1057,7 @@
     "limitation_mov": "File MOV tidak dapat menyimpan deskripsi atau sinopsis.",
     "limitation_avi": "File AVI tidak dapat menyimpan deskripsi, sinopsis, atau tanggal pembuatan.",
     "limitation_ts": "File TS hanya dapat menyimpan judul. Detail lainnya tidak disimpan.",
+    "stripFileDates": "Hapus tanggal berkas",
     "strip": "Hapus Metadata",
     "keepHint": "Biarkan kolom kosong untuk mempertahankan nilai asli",
     "removeHint": "Atau, masukkan spasi untuk menghapus nilai asli",

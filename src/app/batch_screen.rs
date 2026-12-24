@@ -1028,6 +1028,17 @@ impl CompressoApp {
         .detach();
 
         let live_evt = live.clone();
+        // Keep the same snapshot for live results retained on cancellation and final saves.
+        let file_dates: HashMap<_, _> = media_list.iter().filter_map(|media| {
+            let item = item_map.get(&media.id)?;
+            let strip = match media.kind {
+                MediaKind::Video | MediaKind::Audio => item.video_config.strip_file_dates,
+                MediaKind::Image => item.image_config.strip_file_dates,
+                MediaKind::Document => item.document_config.strip_file_dates,
+            };
+            media.source_stamp.filter(|_| !strip).map(|dates| (media.id.clone(), dates))
+        }).collect();
+        let live_dates = file_dates.clone();
         let item_cfg_map = item_map.clone();
         cx.spawn(async move |this, cx| {
             let app_handle = crate::core::host::AppHandle::new();
@@ -1128,6 +1139,7 @@ impl CompressoApp {
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
                                             original_trashed: false,
+                                            file_dates: live_dates.get(&vr.video_id).copied(),
                                             preview_option: None,
                                         };
                                         g.completed
@@ -1153,6 +1165,7 @@ impl CompressoApp {
                                             output_options: Vec::new(),
                                             target_size_bytes: None,
                                             original_trashed: false,
+                                            file_dates: live_dates.get(&ir.image_id).copied(),
                                             preview_option: None,
                                         };
                                         g.completed
@@ -1170,9 +1183,10 @@ impl CompressoApp {
                                         } else {
                                             None
                                         };
-                                        let out = super::document_screen::compression_output_from_document_result(
+                                        let mut out = super::document_screen::compression_output_from_document_result(
                                             &dr, None, target_bytes,
                                         );
+                                        out.file_dates = live_dates.get(&dr.document_id).copied();
                                         let id = dr.document_id.clone();
                                         g.completed.insert(id, (true, Some(out), 0, false));
                                     }
@@ -1371,6 +1385,7 @@ impl CompressoApp {
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
                                         original_trashed: false,
+                                        file_dates: file_dates.get(&m.id).copied(),
                                         preview_option: None,
                                     };
                                     let preset_id = if m.kind == MediaKind::Audio {
@@ -1469,6 +1484,7 @@ impl CompressoApp {
                                         Some(&m.file_name),
                                         target_bytes,
                                     );
+                                    out.file_dates = file_dates.get(&m.id).copied();
                                     let preset_id = app.batch.document_preset_id.clone();
                                     let eff = crate::core::video_compress::resolve_effective_save_config(
                                         &domain,
@@ -1569,6 +1585,7 @@ impl CompressoApp {
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
                                         original_trashed: false,
+                                        file_dates: file_dates.get(&m.id).copied(),
                                         preview_option: None,
                                     };
                                     let preset_id = &app.batch.image_preset_id;
@@ -4129,7 +4146,7 @@ fn save_single_batch_output(
             }
             let clip_stem = format!("{stem} - Clip {}", clip.index);
             let dest = available_output_path(&target_dir, &clip_stem, &out.extension);
-            if move_output_file(&clip.temp_path, &dest).is_ok() {
+            if move_output_file(&clip.temp_path, &dest, out.file_dates).is_ok() {
                 if first_saved.is_none() {
                     first_saved = Some(dest.clone());
                 }
@@ -4162,6 +4179,7 @@ fn save_single_batch_output(
             &out.temp_path,
             &dest,
             replace_orig,
+            out.file_dates,
         ) {
             out.original_trashed = trashed;
             (Some(dest), trashed)
@@ -4189,7 +4207,7 @@ mod history_safety_tests {
             saved_path: Some("saved.mp4".into()),
             clips: vec![clip(1, Some("one.mp4".into())), clip(2, None)],
             page_outputs: vec![], target_size_not_reached: false, output_options: vec![],
-            target_size_bytes: None, original_trashed: false, preview_option: None,
+            target_size_bytes: None, original_trashed: false, file_dates: None, preview_option: None,
         });
         batch.items.insert("video".into(), item);
         assert!(batch.has_unsaved_outputs());

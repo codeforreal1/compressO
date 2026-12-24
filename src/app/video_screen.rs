@@ -235,7 +235,7 @@ pub(crate) fn setting_toggle_row(
     setting_toggle_row_ex(window, cx, id, label, enabled, disabled, tokens, on_toggle, body, None)
 }
 
-fn setting_toggle_header(
+pub(super) fn setting_toggle_header(
     id: &'static str,
     label: &'static str,
     enabled: bool,
@@ -5983,6 +5983,22 @@ impl CompressoApp {
             ));
         }
         sections.push(metadata.into_any_element());
+        let dates_app = app.clone();
+        sections.push(Divider::horizontal().into_any_element());
+        sections.push(super::video_screen::setting_toggle_header(
+            "video-strip-file-dates",
+            crate::i18n::t("metadata.stripFileDates"),
+            cfg.strip_file_dates,
+            inputs_disabled,
+            tokens,
+            move |v, _w, cx| {
+                dates_app.update(cx, |this, cx| {
+                    this.video_cfg_mut(is_audio_file && is_batch_ctx).strip_file_dates = v;
+                    cx.notify();
+                });
+            },
+            None,
+        ));
 
         // Watermark (Tauri 5.0 parity): after Metadata, single-video
         // only (needs preview dimensions), faded for audio outputs.

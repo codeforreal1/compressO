@@ -245,6 +245,7 @@ pub struct VideoUiConfig {
     pub clips_mode: String,
     pub clip_count: u32,
     pub clip_length_secs: f64,
+    pub strip_file_dates: bool,
     pub keep_metadata: bool,
     pub custom_metadata: crate::core::domain::MediaMetadataConfig,
     pub enable_watermark: bool,
@@ -303,6 +304,7 @@ impl Default for VideoUiConfig {
             clips_mode: "count".to_string(),
             clip_count: 2,
             clip_length_secs: 60.0,
+            strip_file_dates: true,
             keep_metadata: false,
             custom_metadata: crate::core::domain::MediaMetadataConfig::default(),
             enable_watermark: false,
@@ -614,6 +616,7 @@ impl VideoUiConfig {
         if let Some(ext) = settings.get("extension").and_then(|v| v.as_str()) {
             self.extension = ext.to_string();
         }
+        self.strip_file_dates = get_bool("stripFileDates").unwrap_or(true);
         if let Some(strip) = get_bool("shouldStripMetadata") {
             self.keep_metadata = !strip;
         }
@@ -906,6 +909,7 @@ impl VideoUiConfig {
         if self.enable_speed {
             insert("customSpeed", json!(self.speed));
         }
+        insert("stripFileDates", Value::Bool(self.strip_file_dates));
         insert("shouldStripMetadata", Value::Bool(!self.keep_metadata));
         insert(
             "resolution",

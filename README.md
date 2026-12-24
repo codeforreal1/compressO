@@ -115,6 +115,8 @@ Use `compresso contract schema` with `video`, `image`, `audio` or `document` to 
 Use `compresso presets create web.json` to save a reusable contract as a preset.
 One-shot contracts can also include file-specific options such as document page edits.
 
+In CLI and MCP contracts, **Strip File Dates** defaults to `true`. Set `settings.stripFileDates` to `false` in a preset or one-shot contract to keep the original modification date and, where supported, creation date. This is independent of embedded metadata. Merged files always get fresh dates.
+
 ## MCP server
 
 Add this entry to a client that supports MCP over standard input and output.

@@ -37,6 +37,7 @@
 - History shows the number and combined size of clips or exported pages. Older clips from the same job now appear together in one entry.
 - Reopen a file from History with its saved settings, including individual files from a batch. New entries remember metadata edits, custom video thumbnails, subtitles and watermarks. Keep the original file and any linked assets available.
 - Turn off **Strip Metadata** to keep existing audio and video tags. Edit or remove individual fields, including creation time in UTC. Reverting a preset clears those edits.
+- **Others → Strip File Dates** is on by default, so compressed files get fresh dates as before. Turn it off to preserve the original modification date and, where supported on macOS and Windows, the creation date. Merged files always get fresh dates.
 - Export a single file’s settings as JSON for the CLI or MCP, including video watermark timing and movement bounds. Saved presets and shared batch exports leave out per-file edits and asset paths.
 - During batch compression, see the overall percentage and how many files are finished. Cancelled files have a separate count.
 - When a single file gets smaller, click the savings summary to see the output. The preview header, Media Info and folder button follow the selected file. Right-click the folder button to locate the original when available.

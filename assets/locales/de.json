@@ -1057,6 +1057,7 @@
     "limitation_mov": "MOV-Dateien können die Beschreibung und die Inhaltsangabe nicht speichern.",
     "limitation_avi": "AVI-Dateien können die Beschreibung, die Inhaltsangabe und das Erstellungsdatum nicht speichern.",
     "limitation_ts": "TS-Dateien können nur den Titel speichern. Andere Angaben werden nicht gespeichert.",
+    "stripFileDates": "Dateizeitstempel entfernen",
     "strip": "Metadaten entfernen",
     "keepHint": "Lassen Sie das Feld leer, um das Original beizubehalten",
     "removeHint": "Oder geben Sie ein Leerzeichen ein, um das Original zu entfernen",

@@ -1077,6 +1077,7 @@
     "limitation_mov": "Pliki MOV nie mogą przechowywać opisu ani streszczenia.",
     "limitation_avi": "Pliki AVI nie mogą przechowywać opisu, streszczenia ani daty utworzenia.",
     "limitation_ts": "Pliki TS mogą przechowywać tylko tytuł. Pozostałe informacje nie są zapisywane.",
+    "stripFileDates": "Usuń daty pliku",
     "strip": "Usuń metadane",
     "keepHint": "Pozostaw pole puste, aby zachować oryginał",
     "removeHint": "Lub wpisz spację, aby usunąć oryginał",

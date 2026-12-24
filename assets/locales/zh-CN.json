@@ -1057,6 +1057,7 @@
     "limitation_mov": "MOV 文件无法保存描述或简介。",
     "limitation_avi": "AVI 文件无法保存描述、简介或创建日期。",
     "limitation_ts": "TS 文件只能保存标题，其他信息不会保存。",
+    "stripFileDates": "移除文件日期",
     "strip": "移除元数据",
     "keepHint": "留空以保留原始值",
     "removeHint": "或输入一个空格以移除原始值",

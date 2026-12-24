@@ -351,7 +351,7 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
     let output = contract_output_to_preset_output(&contract["output"]);
     let settings = &contract["settings"];
 
-    let internal_settings = match media_type.as_str() {
+    let mut internal_settings = match media_type.as_str() {
         "image" => {
             let comp_mode = settings["compression"]["mode"].as_str().unwrap_or("quality");
             let quality = if comp_mode == "quality" {
@@ -574,6 +574,7 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
         }
     };
 
+    internal_settings["stripFileDates"] = json!(settings["stripFileDates"].as_bool().unwrap_or(true));
     StoredPreset {
         id,
         name,
@@ -603,7 +604,7 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
         root.insert(String::from("name"), Value::String(preset.name.clone()));
     }
 
-    let contract_settings = match preset.media_type.as_str() {
+    let mut contract_settings = match preset.media_type.as_str() {
         "image" => {
             let compression = if s.get("shouldUseTargetSize").and_then(|v| v.as_bool()).unwrap_or(false) {
                 let kb = s.get("targetSizeInKB").and_then(|v| v.as_f64()).unwrap_or(500.0);
@@ -771,6 +772,7 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
         }
     };
 
+    contract_settings["stripFileDates"] = json!(s["stripFileDates"].as_bool().unwrap_or(true));
     root.insert(String::from("settings"), contract_settings);
     root.insert(String::from("output"), output);
     Value::Object(root)

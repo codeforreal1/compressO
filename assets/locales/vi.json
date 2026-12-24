@@ -1057,6 +1057,7 @@
     "limitation_mov": "Tệp MOV không thể lưu phần mô tả hoặc tóm tắt.",
     "limitation_avi": "Tệp AVI không thể lưu phần mô tả, tóm tắt hoặc ngày tạo.",
     "limitation_ts": "Tệp TS chỉ có thể lưu tiêu đề. Các thông tin khác không được lưu.",
+    "stripFileDates": "Xóa ngày của tệp",
     "strip": "Xóa siêu dữ liệu",
     "keepHint": "Để trống để giữ giá trị gốc",
     "removeHint": "Hoặc nhập một khoảng trắng để xóa giá trị gốc",

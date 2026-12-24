@@ -100,6 +100,7 @@ pub async fn move_file(
     from: &str,
     to: &str,
     replace_original: Option<String>,
+    dates: Option<SourceStamp>,
 ) -> Result<MoveFileResult, String> {
     let from = PathBuf::from(from);
     let requested = PathBuf::from(to);
@@ -110,7 +111,7 @@ pub async fn move_file(
         } else {
             fs::get_available_path(&requested, false)
         };
-        let replaced_original = save_output(&from, &dest, original)?;
+        let replaced_original = save_output(&from, &dest, original, dates)?;
         Ok(MoveFileResult {
             path: remember_saved_file(&app_handle, &dest),
             replaced_original,
@@ -143,16 +144,14 @@ pub(crate) struct SourceStamp {
     modified: std::time::SystemTime,
     #[cfg(unix)]
     inode: (u64, u64),
-    #[cfg(windows)]
-    created: u64,
+    #[cfg(any(target_os = "macos", windows))]
+    created: Option<std::time::SystemTime>,
 }
 
 impl SourceStamp {
     pub fn read(path: &Path) -> Option<Self> {
         #[cfg(unix)]
         use std::os::unix::fs::MetadataExt;
-        #[cfg(windows)]
-        use std::os::windows::fs::MetadataExt;
         let m = path.symlink_metadata().ok()?;
         if !m.is_file() || m.len() == 0 {
             return None;
@@ -162,9 +161,33 @@ impl SourceStamp {
             modified: m.modified().ok()?,
             #[cfg(unix)]
             inode: (m.dev(), m.ino()),
-            #[cfg(windows)]
-            created: m.creation_time(),
+            #[cfg(any(target_os = "macos", windows))]
+            created: m.created().ok(),
         })
+    }
+
+    // Apply only to the published output. Backdating cached files would make
+    // them eligible for stale-file cleanup before the user saves them.
+    pub(crate) fn apply_dates(self, path: &Path) {
+        let result = (|| -> std::io::Result<()> {
+            let file = std::fs::OpenOptions::new().write(true).open(path)?;
+            let times = std::fs::FileTimes::new().set_modified(self.modified);
+            #[cfg(any(target_os = "macos", windows))]
+            if let Some(created) = self.created {
+                #[cfg(target_os = "macos")]
+                use std::os::darwin::fs::FileTimesExt;
+                #[cfg(windows)]
+                use std::os::windows::fs::FileTimesExt;
+                if file.set_times(times.set_created(created)).is_ok() {
+                    return Ok(());
+                }
+                log::warn!("[save] Could not preserve creation date on {}", path.display());
+            }
+            file.set_times(times)
+        })();
+        if let Err(err) = result {
+            log::warn!("[save] Could not preserve file dates on {}: {err}", path.display());
+        }
     }
 
     pub fn eligible(path: &Path, expected: Option<Self>) -> bool {
@@ -220,14 +243,16 @@ pub(crate) fn save_output(
     from: &Path,
     dest: &Path,
     original: Option<&Path>,
+    dates: Option<SourceStamp>,
 ) -> Result<bool, String> {
-    save_with(from, dest, original, move_to_trash)
+    save_with(from, dest, original, dates, move_to_trash)
 }
 
 fn save_with(
     from: &Path,
     dest: &Path,
     original: Option<&Path>,
+    dates: Option<SourceStamp>,
     trash: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<bool, String> {
     if !regular_file(from) || original == Some(from) || from == dest {
@@ -272,6 +297,7 @@ fn save_with(
             if !SourceStamp::eligible(&backup, stamp) || !regular_file(dest) {
                 return Err(format!("Check recovery file at {}", backup.display()));
             }
+            if let Some(stamp) = dates { stamp.apply_dates(dest); }
             let output_stamp = SourceStamp::read(dest);
             if let Err(err) = trash(&backup) {
                 warn_trash(dest, &err);
@@ -293,6 +319,7 @@ fn save_with(
         true
     } else {
         publish(from, dest).map_err(|e| e.to_string())?;
+        if let Some(stamp) = dates { stamp.apply_dates(dest); }
         original.is_some_and(|path| {
             if !SourceStamp::eligible(path, stamp) {
                 return false;
@@ -513,6 +540,35 @@ mod save_tests {
     use std::fs::{read, write};
 
     #[test]
+    fn file_dates_are_applied_before_trash_and_optional_for_new_outputs() {
+        use std::time::{Duration, UNIX_EPOCH};
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("source");
+        let original_date = UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+        let file = std::fs::File::create(&src).unwrap();
+        file.set_len(12).unwrap();
+        file.set_modified(original_date).unwrap();
+        drop(file);
+        let dates = SourceStamp::read(&src).unwrap();
+        let cache = dir.path().join("cache");
+        let dest = dir.path().join("stripped");
+        write(&cache, b"output").unwrap();
+        save_output(&cache, &dest, None, None).unwrap();
+        assert_ne!(dest.metadata().unwrap().modified().unwrap(), original_date);
+
+        for dest in [dir.path().join("different"), src.clone()] {
+            write(&cache, b"output").unwrap();
+            save_with(&cache, &dest, Some(&src), Some(dates), |_| {
+                let saved = SourceStamp::read(&dest).unwrap();
+                assert_eq!(saved.modified, dates.modified);
+                #[cfg(any(target_os = "macos", windows))]
+                assert_eq!(saved.created, dates.created);
+                Ok(())
+            }).unwrap();
+        }
+    }
+
+    #[test]
     fn save_then_trash_across_names_formats_and_folders() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("original.png");
@@ -520,7 +576,7 @@ mod save_tests {
         let dest = dir.path().join("Documents/converted.jpg");
         write(&src, b"source").unwrap();
         write(&cache, b"output").unwrap();
-        let moved = save_with(&cache, &dest, Some(&src), |p| {
+        let moved = save_with(&cache, &dest, Some(&src), None, |p| {
             assert_eq!(p, src);
             assert_eq!(read(&dest).unwrap(), b"output");
             std::fs::rename(p, dir.path().join("trash")).map_err(|e| e.to_string())
@@ -541,7 +597,7 @@ mod save_tests {
         write(&dest, b"unrelated").unwrap();
         for target in [dest.clone(), dest.join("bad")] {
             assert!(
-                save_with(&cache, &target, Some(&src), |_| panic!("unexpected Trash")).is_err()
+                save_with(&cache, &target, Some(&src), None, |_| panic!("unexpected Trash")).is_err()
             );
         }
         assert_eq!(read(&src).unwrap(), b"source");
@@ -557,7 +613,7 @@ mod save_tests {
         let dest = dir.path().join("other");
         write(&src, b"source").unwrap();
         write(&cache, b"output").unwrap();
-        assert!(save_with(&cache, &src, Some(&src), |p| {
+        assert!(save_with(&cache, &src, Some(&src), None, |p| {
             assert_eq!(read(p).unwrap(), b"source");
             assert_eq!(read(&src).unwrap(), b"output");
             Err("no trash".into())
@@ -565,7 +621,7 @@ mod save_tests {
         .is_err());
         assert_eq!(read(&src).unwrap(), b"source");
         assert_eq!(read(&cache).unwrap(), b"output");
-        assert!(!save_with(&cache, &dest, Some(&src), |_| Err("no trash".into())).unwrap());
+        assert!(!save_with(&cache, &dest, Some(&src), None, |_| Err("no trash".into())).unwrap());
         assert_eq!(read(&src).unwrap(), b"source");
         assert_eq!(read(&dest).unwrap(), b"output");
     }
@@ -593,7 +649,7 @@ mod save_tests {
         let cache = dir.path().join("cache");
         write(&src, b"source").unwrap();
         write(&cache, b"output").unwrap();
-        assert!(save_with(&cache, &src, Some(&src), |p| {
+        assert!(save_with(&cache, &src, Some(&src), None, |p| {
             assert_eq!(read(&src).unwrap(), b"output");
             std::fs::rename(p, dir.path().join("trash")).map_err(|e| e.to_string())
         })

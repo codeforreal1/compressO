@@ -146,6 +146,7 @@ pub struct DocumentPageOutputUi {
 
 #[derive(Debug, Clone)]
 pub struct CompressionOutput {
+    pub(crate) file_dates: Option<crate::sys::fs_ops::SourceStamp>,
     pub temp_path: PathBuf,
     pub output_size_bytes: u64,
     pub extension: String,
@@ -313,6 +314,7 @@ pub fn compress_video(
         output_options: Vec::new(),
         target_size_bytes: None,
         original_trashed: false,
+        file_dates: None,
         preview_option: None,
     })
 }
@@ -741,16 +743,17 @@ pub fn output_files_for_clipboard(out: &CompressionOutput) -> Vec<PathBuf> {
 }
 
 /// Move (or copy + delete across filesystems) `temp_path` to `dest_path`.
-pub fn move_output_file(temp_path: &Path, dest_path: &Path) -> Result<(), String> {
-    move_output_file_with_replace(temp_path, dest_path, None).map(|_| ())
+pub fn move_output_file(temp_path: &Path, dest_path: &Path, dates: Option<crate::sys::fs_ops::SourceStamp>) -> Result<(), String> {
+    move_output_file_with_replace(temp_path, dest_path, None, dates).map(|_| ())
 }
 
 pub fn move_output_file_with_replace(
     temp_path: &Path,
     dest_path: &Path,
     replace_original: Option<&Path>,
+    dates: Option<crate::sys::fs_ops::SourceStamp>,
 ) -> Result<bool, String> {
-    let trashed = crate::sys::fs_ops::save_output(temp_path, dest_path, replace_original)?;
+    let trashed = crate::sys::fs_ops::save_output(temp_path, dest_path, replace_original, dates)?;
     crate::sys::output_registry::remember(&crate::core::host::AppHandle::new(), dest_path);
     Ok(trashed)
 }

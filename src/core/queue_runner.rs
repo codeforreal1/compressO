@@ -1729,6 +1729,7 @@ struct OutputFileEntry {
 pub(crate) struct PageRetry {
     history_id: String,
     pages: Vec<PageSave>,
+    file_dates: Option<SourceStamp>,
     trash_source: Option<(String, SourceStamp)>,
 }
 
@@ -1744,7 +1745,7 @@ impl PageRetry {
         let mut saved = Vec::new();
         for page in &mut self.pages {
             if let PageSave::Pending { source, destination } = page {
-                match move_file(app.clone(), source, destination, None).await {
+                match move_file(app.clone(), source, destination, None, self.file_dates).await {
                     Ok(result) => *page = PageSave::Saved(result.path),
                     Err(_) => pending.push(source.clone()),
                 }
@@ -1818,6 +1819,10 @@ fn document_page_entries(pages: &[DocumentPageOutput], original_stem: &str) -> V
         .collect()
 }
 
+fn preserve_file_dates(contract: &Value, merged: bool) -> bool {
+    !merged && contract["settings"]["stripFileDates"] == false
+}
+
 async fn save_queue_outputs(
     app_handle: &AppHandle,
     item: &DropQueueItem,
@@ -1865,7 +1870,9 @@ async fn save_queue_outputs(
     let preserve_folder_structure = cli_job
         .and_then(|j| j.preserve_folder_structure)
         .unwrap_or(settings.preserve_folder_structure);
-    let replace_original_files = cli_job.is_none_or(|job| job.merge_inputs.is_empty()) && cli_job
+    let merged = cli_job.is_some_and(|job| !job.merge_inputs.is_empty());
+    let file_dates = source_stamp.filter(|_| preserve_file_dates(&prepared.contract, merged));
+    let replace_original_files = !merged && cli_job
         .and_then(|j| j.replace_original_files)
         .unwrap_or(settings.replace_original_files);
 
@@ -1964,6 +1971,7 @@ async fn save_queue_outputs(
             &file.path,
             &target_path.to_string_lossy(),
             replace_arg,
+            file_dates,
         )
         .await
         {
@@ -1987,6 +1995,7 @@ async fn save_queue_outputs(
                     &file.path,
                     &fallback.to_string_lossy(),
                     None,
+                    file_dates,
                 )
                 .await
                 else {
@@ -2000,6 +2009,7 @@ async fn save_queue_outputs(
     if let Some(id) = page_history_id {
         let mut retry = PageRetry {
             history_id: id.to_owned(), pages,
+            file_dates,
             trash_source: source_stamp.filter(|_| replace_original_files).map(|stamp| (item.path.clone(), stamp)),
         };
         return SaveOutcome::Pages(Box::new(retry.save(app_handle).await));
@@ -2476,6 +2486,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn file_dates_follow_presets_and_one_shot_contracts_in_the_queue() {
+        use crate::core::contract::validate::{validate_and_normalize_contract, ValidationMode};
+        for (media, ext) in [("video", "mp4"), ("audio", "mp3"), ("image", "png"), ("document", "pdf")] {
+            let default = effective_queue_contract(None, None, media, None);
+            assert!(!preserve_file_dates(&default, false));
+            for strip in [false, true] {
+                let input = serde_json::json!({
+                    "version": 1, "mediaType": media, "name": "Dates",
+                    "settings": { "stripFileDates": strip }
+                });
+                let saved = validate_and_normalize_contract(&input, ValidationMode::Preset, true)
+                    .contract.unwrap();
+                let preset = translate::contract_to_preset("dates".into(), &saved);
+                let queued = effective_queue_contract(None, Some(&preset), media, Some(ext));
+                assert_eq!(preserve_file_dates(&queued, false), !strip);
+
+                let mut explicit = input;
+                explicit["settings"]["stripFileDates"] = (!strip).into();
+                let one_shot = validate_and_normalize_contract(&explicit, ValidationMode::OneShot, false)
+                    .contract.unwrap();
+                let queued = effective_queue_contract(Some(&one_shot), Some(&preset), media, Some(ext));
+                assert_eq!(preserve_file_dates(&queued, false), strip);
+                assert!(!preserve_file_dates(&queued, true));
+            }
+        }
+    }
+
+    #[test]
     fn voice_denoise_contract_round_trips_to_queue() {
         use crate::core::contract::{spec, translate, validate::{validate_and_normalize_contract, ValidationMode}};
         for mut contract in [spec::default_audio_contract(), spec::default_video_contract()] {
@@ -2537,6 +2575,7 @@ mod tests {
         let path = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
         let mut retry = PageRetry {
             history_id: "test".into(),
+            file_dates: None,
             trash_source: None,
             pages: vec![
                 PageSave::Pending { source: path("one"), destination: path("1.pdf") },

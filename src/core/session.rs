@@ -780,6 +780,8 @@ async fn save_session_outputs_headless(
             .and_then(|v| v.as_str())
             .map(str::to_string);
 
+        let file_dates = crate::sys::fs_ops::SourceStamp::read(Path::new(&original_path))
+            .filter(|_| media_val["config"]["stripFileDates"] == false);
         let resolved: ResolvedPresetOutput =
             resolve_preset_output(preset_id.as_deref(), presets, settings);
         if !resolved.saves_automatically() {
@@ -888,6 +890,7 @@ async fn save_session_outputs_headless(
                     &src,
                     &target.to_string_lossy(),
                     None,
+                    file_dates,
                 )
                 .await
                 {
@@ -945,6 +948,7 @@ async fn save_session_outputs_headless(
                 &src,
                 &target.to_string_lossy(),
                 replace_orig,
+                file_dates,
             )
             .await
             {

@@ -126,6 +126,7 @@ pub(super) fn merge_pdf_outputs(
         output_options: Vec::new(),
         target_size_bytes,
         original_trashed: false,
+        file_dates: None,
         preview_option: None,
     })
 }
@@ -214,6 +215,7 @@ pub(crate) fn compression_output_from_document_result(
         output_options: Vec::new(),
         target_size_bytes,
         original_trashed: false,
+        file_dates: None,
         preview_option: None,
     }
 }
@@ -303,7 +305,7 @@ pub(crate) fn save_document_pages_to_dir(
             ext
         };
         let dest = available_output_path(target_dir, &stem, &ext);
-        match move_output_file(&page.path, &dest) {
+        match move_output_file(&page.path, &dest, out.file_dates) {
             Ok(()) => {
                 page.path = dest.clone();
                 page.saved_path = Some(dest.clone());
@@ -910,6 +912,7 @@ impl CompressoApp {
                 let res = CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
+                        out.file_dates = media.source_stamp.filter(|_| !cfg.strip_file_dates);
                         app.compression_progress = 1.0;
                         let presets_store = app.settings_state.read(cx).presets_store.clone();
                         let eff = resolve_effective_save_config(
@@ -991,6 +994,7 @@ impl CompressoApp {
                                         &out.temp_path,
                                         &dest,
                                         replace_orig,
+                                        out.file_dates,
                                     ) {
                                         out.original_trashed = trashed;
                                         out.saved_path = Some(dest);
@@ -1124,7 +1128,7 @@ impl CompressoApp {
                     render_output_stem(&first_media.path, &eff.file_name_template, &preset_name)
                 );
                 let dest = available_output_path(&dir, &stem, "pdf");
-                if move_output_file(&merged_out.temp_path, &dest).is_ok() {
+                if move_output_file(&merged_out.temp_path, &dest, None).is_ok() {
                     merged_out.temp_path = dest.clone();
                     merged_out.saved_path = Some(dest);
                 }
@@ -4245,7 +4249,21 @@ impl CompressoApp {
                 "doc-metadata-fields", show_fields, meta_col, window, cx,
             ));
         }
-        col.child(metadata).into_any_element()
+        let dates_app = app.clone();
+        col.child(metadata).child(Divider::horizontal()).child(super::video_screen::setting_toggle_header(
+            "document-strip-file-dates",
+            crate::i18n::t("metadata.stripFileDates"),
+            cfg.strip_file_dates,
+            inputs_disabled,
+            tokens,
+            move |v, _w, cx| {
+                dates_app.update(cx, |this, cx| {
+                    this.document_config.strip_file_dates = v;
+                    cx.notify();
+                });
+            },
+            None,
+        )).into_any_element()
     }
 
     pub(super) fn render_document_info_modal(
@@ -4387,6 +4405,7 @@ mod tests {
             output_options: vec![],
             target_size_bytes: None,
             original_trashed: false,
+            file_dates: None,
             preview_option: None,
         };
         let (saved, failed, path, _) =

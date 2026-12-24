@@ -1589,13 +1589,14 @@ impl CompressoApp {
     /// Audio-file preset settings only (`audioFilePresetFields` in
     /// Tauri's preset.ts): the subset an audio preset carries.
     fn cfg_to_audio_preset_settings(cfg: &VideoUiConfig) -> Value {
-        const AUDIO_KEYS: [&str; 11] = [
+        const AUDIO_KEYS: [&str; 12] = [
             "shouldUseTargetSize",
             "targetSizeInMB",
             "convertToExtension",
             "quality",
             "shouldEnableCustomSpeed",
             "customSpeed",
+            "stripFileDates",
             "shouldStripMetadata",
             "shouldEnableCustomAudioCodec",
             "shouldEnableCustomChannel",
@@ -3847,6 +3848,7 @@ impl CompressoApp {
                                             output_options,
                                             target_size_bytes: target_bytes,
                                             original_trashed: false,
+                                            file_dates: None,
                                             preview_option: None,
                                         })
                                     }
@@ -3887,6 +3889,7 @@ impl CompressoApp {
                 let res = CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
+                        out.file_dates = media.source_stamp.filter(|_| !cfg.strip_file_dates);
                         app.compression_progress = 1.0;
                         let presets_store = app.settings_state.read(cx).presets_store.clone();
                         let eff = crate::core::video_compress::resolve_effective_save_config(
@@ -3939,7 +3942,7 @@ impl CompressoApp {
                                         }
                                         let clip_stem = format!("{stem} - Clip {}", clip.index);
                                         let dest = available_output_path(&dir, &clip_stem, &out.extension);
-                                        if move_output_file(&clip.temp_path, &dest).is_ok() {
+                                        if move_output_file(&clip.temp_path, &dest, out.file_dates).is_ok() {
                                             if first_saved.is_none() {
                                                 first_saved = Some(dest.clone());
                                             }
@@ -3965,6 +3968,7 @@ impl CompressoApp {
                                         &out.temp_path,
                                         &dest,
                                         replace_orig,
+                                        out.file_dates,
                                     ) {
                                         out.original_trashed = trashed;
                                         out.saved_path = Some(dest);
@@ -4251,6 +4255,7 @@ impl CompressoApp {
             Ok(_) => {
                 self.header_output = None;
                 if let Some(ref mut out) = self.compression_output {
+                    if let Some(stamp) = out.file_dates { stamp.apply_dates(&saved_path); }
                     out.temp_path = PathBuf::from(&preview_opt.file_path);
                     out.output_size_bytes = preview_opt.size;
                     out.target_size_not_reached = out
@@ -4435,7 +4440,7 @@ impl CompressoApp {
                             .and_then(|o| o.page_outputs.first().map(|p| p.path.clone()));
                         if let Some(src) = pending_src {
                             if let Some(ref mut cur) = app.compression_output {
-                                if move_output_file(&src, &dest).is_ok() {
+                                if move_output_file(&src, &dest, cur.file_dates).is_ok() {
                                     if let Some(page) = cur.page_outputs.first_mut() {
                                         page.path = dest.clone();
                                         page.saved_path = Some(dest.clone());
@@ -4520,7 +4525,7 @@ impl CompressoApp {
                                     format!("{stem2} - Clip {}", clip.index);
                                 let dest =
                                     available_output_path(&dir, &clip_stem, &ext);
-                                match move_output_file(&clip.temp_path, &dest) {
+                                match move_output_file(&clip.temp_path, &dest, cur.file_dates) {
                                     Ok(()) => {
                                         if first_saved.is_none() {
                                             first_saved = Some(dest.clone());
@@ -4585,6 +4590,7 @@ impl CompressoApp {
         let rx = cx.prompt_for_new_path(&default_dir, Some(&suggested));
         let temp_path = out.temp_path.clone();
         let out_size = out.output_size_bytes;
+        let file_dates = out.file_dates;
         cx.spawn(async move |this, cx| {
             let chosen = match rx.await {
                 Ok(Ok(Some(dest))) => Some(dest),
@@ -4603,6 +4609,7 @@ impl CompressoApp {
                     &temp_path,
                     dest,
                     orig_path_for_replace,
+                    file_dates,
                 )
             });
             let _ = this.update(cx, |app, cx| {

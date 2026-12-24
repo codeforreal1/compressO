@@ -297,6 +297,43 @@ mod tests {
     }
 
     #[test]
+    fn file_dates_round_trip_in_single_batch_and_history() {
+        let mut video = VideoUiConfig::default();
+        let mut image = ImageUiConfig::default();
+        let mut document = crate::app::document_ui_config::DocumentUiConfig::default();
+        assert!(video.strip_file_dates && image.strip_file_dates && document.strip_file_dates);
+        video.strip_file_dates = false;
+        image.strip_file_dates = false;
+        document.strip_file_dates = false;
+        for (kind, ext) in [(MediaKind::Video, "mp4"), (MediaKind::Audio, "mp3"), (MediaKind::Image, "png")] {
+            for source in [Some(ext), None] {
+                let contract = validated(kind, source, &video, &image);
+                assert_eq!(contract["settings"]["stripFileDates"], false);
+                let settings = contract_to_preset("dates".into(), &contract).settings;
+                if kind == MediaKind::Image {
+                    let mut restored = ImageUiConfig::default();
+                    restored.apply_preset_settings(&settings, None, ext);
+                    assert!(!restored.strip_file_dates);
+                } else {
+                    let mut restored = VideoUiConfig::default();
+                    restored.apply_preset_settings(&settings, None);
+                    assert!(!restored.strip_file_dates);
+                }
+            }
+        }
+        let contract = document.history_contract(1, "dates", &Default::default());
+        let mut restored = crate::app::document_ui_config::DocumentUiConfig::default();
+        restored.apply_preset_settings(&contract_to_preset("dates".into(), &contract).settings);
+        assert!(!restored.strip_file_dates);
+
+        let legacy = json!({});
+        video.apply_preset_settings(&legacy, None);
+        image.apply_preset_settings(&legacy, None, "png");
+        document.apply_preset_settings(&legacy);
+        assert!(video.strip_file_dates && image.strip_file_dates && document.strip_file_dates);
+    }
+
+    #[test]
     fn history_round_trips_audio_and_video_without_polluting_presets() {
         for (kind, ext) in [(MediaKind::Audio, "mp3"), (MediaKind::Video, "mp4")] {
             let contract = validated(kind, Some(ext), &video(), &Default::default());

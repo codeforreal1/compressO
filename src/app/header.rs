@@ -284,6 +284,7 @@ mod tests {
             output_options: vec![],
             target_size_bytes: None,
             original_trashed: false,
+            file_dates: None,
             preview_option: None,
         }
     }

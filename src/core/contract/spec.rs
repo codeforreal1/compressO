@@ -210,6 +210,7 @@ pub fn default_video_contract() -> Value {
         "version": CONTRACT_VERSION,
         "mediaType": "video",
         "settings": {
+            "stripFileDates": true,
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "speed": null,
@@ -242,6 +243,7 @@ pub fn default_image_contract() -> Value {
         "version": CONTRACT_VERSION,
         "mediaType": "image",
         "settings": {
+            "stripFileDates": true,
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "stripMetadata": true,
@@ -265,6 +267,7 @@ pub fn default_audio_contract() -> Value {
         "version": CONTRACT_VERSION,
         "mediaType": "audio",
         "settings": {
+            "stripFileDates": true,
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "speed": null,
@@ -286,6 +289,7 @@ pub fn default_document_contract() -> Value {
         "version": CONTRACT_VERSION,
         "mediaType": "document",
         "settings": {
+            "stripFileDates": true,
             "format": null,
             "compression": { "mode": "quality", "quality": 50 },
             "stripMetadata": true,
@@ -613,6 +617,14 @@ fn output_schema() -> Value {
     }))
 }
 
+fn strip_file_dates_schema() -> Value {
+    json!({
+        "type": "boolean",
+        "default": true,
+        "description": "Use fresh file dates. Set false to preserve the source modification date and, where supported, creation date. Independent of embedded metadata. Merged files always get fresh dates."
+    })
+}
+
 pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
     let base_props = |mt: &str| {
         json!({
@@ -648,6 +660,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                        "stripFileDates": strip_file_dates_schema(),
                         "format": nullable(json!({ "type": "string", "enum": IMAGE_OUTPUT_FORMATS })),
                         "compression": {
                             "oneOf": [
@@ -723,6 +736,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                        "stripFileDates": strip_file_dates_schema(),
                         "format": nullable(json!({ "type": "string", "enum": AUDIO_OUTPUT_FORMATS })),
                         "compression": {
                             "oneOf": [
@@ -769,6 +783,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
+                        "stripFileDates": strip_file_dates_schema(),
                         "format": nullable(json!({ "type": "string", "enum": DOCUMENT_OUTPUT_FORMATS })),
                         "compression": {
                             "oneOf": [
@@ -905,6 +920,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                 video_props.insert(String::from("watermark"), watermark_schema(true));
             }
             let mut settings_props = json!({
+                "stripFileDates": strip_file_dates_schema(),
                 "format": nullable(json!({ "type": "string", "enum": VIDEO_OUTPUT_FORMATS })),
                 "compression": {
                     "oneOf": [

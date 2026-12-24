@@ -27,6 +27,7 @@ pub struct DocumentUiConfig {
     /// `"quality"` or `"targetSize"`
     pub mode: String,
     pub target_size_kb: f64,
+    pub strip_file_dates: bool,
     pub strip_metadata: bool,
     pub strip_annotations: bool,
     pub strip_bookmarks: bool,
@@ -54,6 +55,7 @@ impl Default for DocumentUiConfig {
             grayscale: false,
             mode: "quality".to_string(),
             target_size_kb: DEFAULT_TARGET_SIZE_KB,
+            strip_file_dates: true,
             strip_metadata: true,
             strip_annotations: false,
             strip_bookmarks: false,
@@ -228,6 +230,7 @@ impl DocumentUiConfig {
             "grayscale": self.grayscale,
             "shouldUseTargetSize": self.is_target_size_mode(),
             "targetSizeInKB": self.target_size_kb,
+            "stripFileDates": self.strip_file_dates,
             "shouldStripMetadata": self.strip_metadata,
             "stripAnnotations": self.strip_annotations,
             "stripBookmarks": self.strip_bookmarks,
@@ -268,6 +271,7 @@ impl DocumentUiConfig {
         if let Some(kb) = settings.get("targetSizeInKB").and_then(Value::as_f64) {
             self.target_size_kb = kb;
         }
+        self.strip_file_dates = get_bool("stripFileDates", true);
         self.strip_metadata = get_bool("shouldStripMetadata", true);
         self.strip_annotations = get_bool("stripAnnotations", false);
         self.strip_bookmarks = get_bool("stripBookmarks", false);

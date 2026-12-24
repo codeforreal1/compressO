@@ -58,6 +58,7 @@ pub struct ImageUiConfig {
     pub target_size_kb: f64,
     /// `"same"` or an output extension (`convertToExtension`)
     pub extension: String,
+    pub strip_file_dates: bool,
     pub strip_metadata: bool,
     /// SVG rasterization scale, 1..=8 (`svgScaleFactor`)
     pub svg_scale_factor: u32,
@@ -88,6 +89,7 @@ impl Default for ImageUiConfig {
             quality: 50,
             target_size_kb: 500.0,
             extension: "same".to_string(),
+            strip_file_dates: true,
             strip_metadata: true,
             svg_scale_factor: 1,
             enable_advanced_svg: false,
@@ -607,6 +609,7 @@ impl ImageUiConfig {
             }
         }
         self.lossless = get_bool("isLossless").unwrap_or(false);
+        self.strip_file_dates = get_bool("stripFileDates").unwrap_or(true);
         if let Some(strip) = get_bool("shouldStripMetadata") {
             self.strip_metadata = strip;
         }
@@ -827,6 +830,7 @@ impl ImageUiConfig {
             Value::Bool(self.is_target_size_mode()),
         );
         insert("targetSizeInKB", json!(self.target_size_kb));
+        insert("stripFileDates", Value::Bool(self.strip_file_dates));
         insert("shouldStripMetadata", Value::Bool(self.strip_metadata));
         insert("svgScaleFactor", json!(self.svg_scale_factor));
         insert(

@@ -1067,6 +1067,7 @@
     "limitation_mov": "I file MOV non possono mantenere la descrizione o la sinossi.",
     "limitation_avi": "I file AVI non possono mantenere la descrizione, la sinossi o la data di creazione.",
     "limitation_ts": "I file TS possono mantenere solo il titolo. Gli altri dettagli non vengono salvati.",
+    "stripFileDates": "Rimuovi date del file",
     "strip": "Rimuovi metadati",
     "keepHint": "Lasci il campo vuoto per mantenere l’originale",
     "removeHint": "Oppure inserisca uno spazio per rimuovere l’originale",

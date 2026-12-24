@@ -1057,6 +1057,7 @@
     "limitation_mov": "MOV files cannot keep the description or synopsis.",
     "limitation_avi": "AVI files cannot keep the description, synopsis or creation date.",
     "limitation_ts": "TS files can only keep the title. Other details are not saved.",
+    "stripFileDates": "Strip File Dates",
     "strip": "Strip Metadata",
     "keepHint": "Leave the field empty to keep the original",
     "removeHint": "Or, add a whitespace to remove the original",

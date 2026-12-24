@@ -1097,6 +1097,7 @@ impl CompressoApp {
                                         output_options: Vec::new(),
                                         target_size_bytes: None,
                                         original_trashed: false,
+                                        file_dates: None,
                                         preview_option: None,
                                     })
                                 }
@@ -1122,6 +1123,7 @@ impl CompressoApp {
                 let res = super::CompressionOutput::unless_cancelled(res, app.is_cancelling);
                 match res {
                     Ok(mut out) => {
+                        out.file_dates = media.source_stamp.filter(|_| !cfg.strip_file_dates);
                         app.compression_progress = 1.0;
                         let presets_store = app.settings_state.read(cx).presets_store.clone();
                         let eff = crate::core::video_compress::resolve_effective_save_config(
@@ -1175,6 +1177,7 @@ impl CompressoApp {
                                     &out.temp_path,
                                     &dest,
                                     replace_orig,
+                                    out.file_dates,
                                 ) {
                                     out.original_trashed = trashed;
                                     out.saved_path = Some(dest);
@@ -3694,6 +3697,21 @@ impl CompressoApp {
             );
 
         let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
+        let dates_app = app.clone();
+        col = col.child(Divider::horizontal()).child(super::video_screen::setting_toggle_header(
+            "image-strip-file-dates",
+            crate::i18n::t("metadata.stripFileDates"),
+            cfg.strip_file_dates,
+            inputs_disabled,
+            tokens,
+            move |v, _w, cx| {
+                dates_app.update(cx, |this, cx| {
+                    this.image_config.strip_file_dates = v;
+                    cx.notify();
+                });
+            },
+            None,
+        ));
         let show_watermark = !is_batch_ctx
             && output_ext != "svg"
             && !(media.extension == "svg" && cfg.extension == "same");
