@@ -44,7 +44,6 @@ const downloads = [
   `${prefix}_amd64.AppImage`,
   `${prefix}_x86_64.rpm`,
   `compresso-bin-${archVersion}-1-x86_64.pkg.tar.zst`,
-  `compresso-bin-${version}-aur.tar.gz`,
 ]
 for (const name of downloads) {
   assert.ok(body.includes(name), `Release notes must mention ${name}`)
@@ -68,6 +67,7 @@ if (!releasePath) {
   )
   const check = (name) => assert.ok(assets.has(name), `Missing asset: ${name}`)
   for (const name of downloads) check(name)
+  check(`compresso-bin-${version}-aur.tar.gz`)
   check(`${prefix}_dependency-sources.tar.gz`)
   check('latest.json')
   for (const { name, sidecar } of updaterFiles(

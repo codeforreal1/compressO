@@ -65,6 +65,8 @@ test('release notes use the matching Homebrew cask for every command', (t) => {
     const body = execFileSync(process.execPath, [script], {
       cwd: dir, encoding: 'utf8', env: { ...process.env, VERSION: version },
     })
+    assert.doesNotMatch(body, /-aur\.tar\.gz/)
+    assert.match(body, /-x86_64\.pkg\.tar\.zst/)
     const install = `brew install --cask codeforreal1/tap/${token}`
     assert.deepEqual(body.match(/^brew .+$/gm), [
       install,

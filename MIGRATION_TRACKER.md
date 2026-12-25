@@ -7,6 +7,14 @@ PDF and Office implementation notes are in [DOCUMENTS.md](docs/DOCUMENTS.md).
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 `[ ]` not started · `Blocked` waiting on an external decision/branch.
 
+## 5.0.0-beta.2 fixes
+
+- [ ] **P0 — macOS: Copy after compression can leave stale clipboard contents.** Reported in `5.0.0-beta.1`. Copy a screenshot, compress a video with automatic saving enabled, click **Copy** beside **Save**, then paste. The previous screenshot can appear instead of the compressed video.
+  - Check whether recent clipboard changes introduced the regression. Verify that the compressed file pastes into Finder and a file-accepting chat after both automatic and manual saves.
+
+- [ ] **Video → Target Size — allow decimal MB values.** Reported on macOS in `5.0.0-beta.1`. Clear the MB field and try typing `0.5` or `1.5`. The field immediately inserts `1` when cleared, prevents entering `0.5` and can turn `1.5` into `11`.
+  - Verify the field can stay empty while editing and accepts a decimal point as the user types. After pressing Enter or moving focus away, confirm both `0.5 MB` and `1.5 MB` retain their values and the output estimate uses the entered size.
+
 ## 5.0 beta readiness
 
 - [x] Move the GPUI desktop workspace to the repository root. The last checkout containing the legacy desktop sources is `cd296f77`. The website builds separately.
@@ -545,6 +553,7 @@ Source: `src/routes/(root)/ui/PreviewBatchMedia.tsx`, `MediaConfig.tsx`,
 
 ### After the first stable GPUI release
 
+- [ ] **Refresh the website for the stable release.** Update the site copy, feature descriptions, screenshots and installation instructions to reflect the GPUI app. Add Fedora (`.rpm`) and Arch Linux (`.pkg.tar.zst`) downloads alongside the existing Debian/Ubuntu (`.deb`) and AppImage options. Verify all four Linux links point to the published stable release.
 - [ ] **Submit CompressO to WinGet for the first time.** After publishing the stable GitHub release, download the `winget-<version>` artifact, [test the manifests on Windows](BUILDING.md#winget-for-windows-stable-releases) and open a pull request in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs). The workflow only prepares the files. Skip beta releases.
 - [ ] Once Microsoft accepts and indexes the package, verify `winget install --id CodeForReal.CompressO --exact` in a clean Windows VM before adding the command to the README.
 
