@@ -1219,7 +1219,7 @@ impl CompressoApp {
                         if domain_bg.copy_output_to_clipboard {
                             let clip_paths =
                                 crate::core::video_compress::output_files_for_clipboard(&out);
-                            Self::copy_paths_to_clipboard(&clip_paths, cx);
+                            Self::copy_paths_to_clipboard(&clip_paths, cx, false);
                         }
                         app.set_completed_output(media.size_bytes, out);
                         app.reset_info_state();

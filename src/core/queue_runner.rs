@@ -2033,17 +2033,23 @@ fn now_epoch_ms() -> i64 {
         .unwrap_or(0)
 }
 
+fn should_copy_drop_output(item: &DropQueueItem, settings: &DomainSettings) -> bool {
+    settings.copy_output_to_clipboard && item.cli_job.is_none() && item.watch_folder_id.is_none()
+}
+
 async fn finish_page_save(
     app: &AppHandle,
     item: &DropQueueItem,
     settings: &DomainSettings,
     update: DropQueueItemUpdate,
 ) {
-    if settings.copy_output_to_clipboard && item.cli_job.is_none() && update.page_retry.is_none() {
+    if should_copy_drop_output(item, settings) && update.page_retry.is_none() {
         let files = update.saved_paths.iter().flatten()
             .map(|path| ClipboardFile { path: path.clone(), file_name: None })
             .collect();
-        let _ = copy_files_to_clipboard(app.clone(), files).await;
+        if let Err(err) = copy_files_to_clipboard(app.clone(), files).await {
+            log::warn!("[clipboard] Could not copy output: {err}");
+        }
     }
     drop_queue::update_item(app, &item.id, update);
 }
@@ -2407,7 +2413,7 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                     ..Default::default()
                 },
             );
-            if settings.copy_output_to_clipboard && item.cli_job.is_none() && !saved_paths.is_empty()
+            if should_copy_drop_output(item, &settings) && !saved_paths.is_empty()
             {
                 let clipboard_files = saved_paths
                     .into_iter()
@@ -2416,7 +2422,9 @@ async fn compress_queue_item(app_handle: &AppHandle, item: &DropQueueItem) -> bo
                         file_name: None,
                     })
                     .collect();
-                let _ = copy_files_to_clipboard(app_handle.clone(), clipboard_files).await;
+                if let Err(err) = copy_files_to_clipboard(app_handle.clone(), clipboard_files).await {
+                    log::warn!("[clipboard] Could not copy output: {err}");
+                }
             }
         }
         SaveOutcome::SkippedLarger => {
@@ -2606,6 +2614,7 @@ mod tests {
         preset.settings["convertToExtension"] = Value::String("pdf".into());
         let presets = PresetsStoreData { presets: vec![preset], ..Default::default() };
         let settings = DomainSettings {
+            copy_output_to_clipboard: true,
             drop_zone_document_preset_id: "pages".into(),
             watched_folders: vec![StoredWatchedFolder {
                 id: "inbox".into(),
@@ -2634,6 +2643,7 @@ mod tests {
                 preset_ids: CliPresetIds { document: Some("pages".into()), ..Default::default() },
                 ..Default::default()
             });
+            assert_eq!(should_copy_drop_output(&item, &settings), source == "drop");
             for ext in INPUT_DOCUMENT_EXTENSIONS {
                 item.path = format!("/inbox/source.{ext}");
                 let metadata = crate::core::domain::FileMetadata {

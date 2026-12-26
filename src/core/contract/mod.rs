@@ -707,6 +707,20 @@ mod tests {
     }
 
     #[test]
+    fn fractional_video_target_size_survives_preset_round_trip() {
+        for mb in [0.1, 0.5, 1.5] {
+            let input = json!({
+                "version": 1, "mediaType": "video", "name": "Small video",
+                "settings": {"compression": {"mode": "targetSize", "targetSizeMB": mb}}
+            });
+            let result = validate_and_normalize_contract(&input, ValidationMode::Preset, true);
+            assert!(result.ok, "{:?}", result.errors);
+            let preset = translate::contract_to_preset("test".into(), &result.contract.unwrap());
+            assert_eq!(translate::preset_to_contract(&preset)["settings"]["compression"]["targetSizeMB"], mb);
+        }
+    }
+
+    #[test]
     fn round_trips_custom_video_contract() {
         let input = json!({
             "version": 1,

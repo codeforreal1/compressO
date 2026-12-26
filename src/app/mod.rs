@@ -4019,7 +4019,7 @@ impl CompressoApp {
                         if domain.copy_output_to_clipboard {
                             let clip_paths =
                                 crate::core::video_compress::output_files_for_clipboard(&out);
-                            Self::copy_paths_to_clipboard(&clip_paths, cx);
+                            Self::copy_paths_to_clipboard(&clip_paths, cx, false);
                         }
 
                         app.set_completed_output(media.size_bytes, out);
@@ -4136,18 +4136,18 @@ impl CompressoApp {
         .detach();
     }
 
-    pub(crate) fn copy_paths_to_clipboard(paths: &[PathBuf], cx: &mut gpui_kit::App) {
-        if paths.is_empty() {
+    fn copy_paths_to_clipboard(paths: &[PathBuf], cx: &mut gpui_kit::App, manual: bool) {
+        if paths.is_empty() && !manual {
             return;
         }
-        let mut ext_paths = gpui_kit::ExternalPaths::default();
-        for p in paths {
-            ext_paths.0.push(p.clone());
+        match crate::sys::fs_ops::write_clipboard_files(paths) {
+            Ok(()) if manual => crate::ui::toast::success(cx, crate::i18n::t("common.copied")),
+            Ok(()) => {}
+            Err(err) => {
+                log::warn!("[clipboard] Could not copy output: {err}");
+                crate::ui::toast::error(cx, crate::i18n::t("save.copyFailed"));
+            }
         }
-        cx.write_to_clipboard(gpui_kit::ClipboardItem {
-            entries: vec![gpui_kit::ClipboardEntry::ExternalPaths(ext_paths)],
-        });
-        crate::sys::clipboard_watch::ignore_current_change();
     }
 
     pub fn copy_output_to_clipboard(&mut self, cx: &mut Context<Self>) {
@@ -4155,11 +4155,7 @@ impl CompressoApp {
             return;
         };
         let paths = crate::core::video_compress::output_files_for_clipboard(&out);
-        if paths.is_empty() {
-            return;
-        }
-        Self::copy_paths_to_clipboard(&paths, cx);
-        crate::ui::toast::success(cx, t_or("common.copied", "Copied to clipboard."));
+        Self::copy_paths_to_clipboard(&paths, cx, true);
     }
 
     /// Tauri `previewOutputOption` parity: select one of the target-size attempts

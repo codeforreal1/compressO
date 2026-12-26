@@ -1041,7 +1041,7 @@ impl CompressoApp {
                         if domain_bg.copy_output_to_clipboard {
                             let clip_paths =
                                 crate::core::video_compress::output_files_for_clipboard(&out);
-                            Self::copy_paths_to_clipboard(&clip_paths, cx);
+                            Self::copy_paths_to_clipboard(&clip_paths, cx, false);
                         }
                         app.set_completed_output(media.size_bytes, out);
                         app.document_preview_page = None;
@@ -2581,14 +2581,7 @@ impl CompressoApp {
                                             .cursor_pointer()
                                             .on_click(move |_ev, _w, cx| {
                                                 cx.stop_propagation();
-                                                CompressoApp::copy_paths_to_clipboard(
-                                                    std::slice::from_ref(&copy_path),
-                                                    cx,
-                                                );
-                                                crate::ui::toast::success(
-                                                    cx,
-                                                    t_or("common.copied", "Copied"),
-                                                );
+                                                CompressoApp::copy_paths_to_clipboard(std::slice::from_ref(&copy_path), cx, true);
                                             })
                                             .child(
                                                 CompressoIcon::new(CompressoIconName::Copy)
@@ -2873,14 +2866,7 @@ impl CompressoApp {
                                             .color(muted),
                                     )
                                     .on_click(move |_ev, _w, cx| {
-                                        CompressoApp::copy_paths_to_clipboard(
-                                            std::slice::from_ref(&copy_path),
-                                            cx,
-                                        );
-                                        crate::ui::toast::success(
-                                            cx,
-                                            t_or("common.copied", "Copied"),
-                                        );
+                                        CompressoApp::copy_paths_to_clipboard(std::slice::from_ref(&copy_path), cx, true);
                                     }),
                             )),
                     )

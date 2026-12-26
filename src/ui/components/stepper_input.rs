@@ -1,17 +1,11 @@
-//! CompressO StepperInput (`src/components/StepperInput/index.tsx`).
-//!
-//! Row with `−` icon button (reusing `Button`), centered editable numeric
-//! value inside CompressO's `h=32px` `rounded-[8px]` `glass_track` shell
-//! with optional right-aligned `unit` slot (plain text or `UnitSwitch`),
-//! and `+` icon button. Typing a value parses and clamps it through the
-//! same `on_change` path as the buttons (synced-cell pattern from the
-//! Resolution W/H inputs).
+//! Editable numeric field with step buttons. Keep drafts local to the input
+//! so an unrelated redraw cannot replace an empty field or a trailing dot.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::input::{Input, InputState};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::Sizable;
 use gpui_kit::{
     div, px, AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement,
@@ -31,6 +25,32 @@ fn format_stepper_value(value: f64, decimals: usize) -> String {
     }
 }
 
+type OnChange = Rc<dyn Fn(f64, &mut Window, &mut gpui_kit::App)>;
+
+#[derive(Clone)]
+struct EditSettings {
+    value: f64,
+    min: f64,
+    max: f64,
+    decimals: usize,
+    on_change: Option<OnChange>,
+}
+
+impl EditSettings {
+    fn parse(&self, text: &str, commit: bool) -> Option<f64> {
+        let text = text.trim();
+        if !commit && text.ends_with('.') {
+            return None;
+        }
+        let value = text.parse::<f64>().ok().filter(|v| v.is_finite())?;
+        if !commit && !(self.min..=self.max).contains(&value) {
+            return None;
+        }
+        let scale = 10_f64.powi(self.decimals as i32);
+        Some(((value * scale).round() / scale).clamp(self.min, self.max))
+    }
+}
+
 #[derive(IntoElement)]
 pub struct StepperInput {
     id: ElementId,
@@ -42,7 +62,7 @@ pub struct StepperInput {
     label: Option<SharedString>,
     unit: Option<AnyElement>,
     disabled: bool,
-    on_change: Option<Rc<dyn Fn(f64, &mut Window, &mut gpui_kit::App)>>,
+    on_change: Option<OnChange>,
 }
 
 impl StepperInput {
@@ -98,10 +118,7 @@ impl StepperInput {
         self
     }
 
-    pub fn on_change(
-        mut self,
-        f: impl Fn(f64, &mut Window, &mut gpui_kit::App) + 'static,
-    ) -> Self {
+    pub fn on_change(mut self, f: impl Fn(f64, &mut Window, &mut gpui_kit::App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
         self
     }
@@ -124,44 +141,65 @@ impl RenderOnce for StepperInput {
         let step = self.step;
         let formatted = format_stepper_value(val, self.decimals);
 
-        // Editable value (Tauri StepperInput is a typeable number field):
-        // keyed InputState + synced-cell pattern from the Resolution W/H
-        // inputs — typed text commits (clamped) through on_change, while
-        // external value changes (buttons/presets) push back into the
-        // input while it isn't being edited.
         let input_state = window.use_keyed_state(
             ElementId::NamedChild(Arc::new(self.id.clone()), "text".into()),
             cx,
             |w, cx| InputState::new(w, cx).default_value(formatted.clone()),
         );
-        let synced = window.use_keyed_state(
-            ElementId::NamedChild(Arc::new(self.id.clone()), "synced".into()),
+        let settings = EditSettings {
+            value: val,
+            min,
+            max,
+            decimals: self.decimals,
+            on_change: self.on_change.clone().filter(|_| !self.disabled),
+        };
+        // Subscribe once, but use the latest bounds, units and callback.
+        let editor = window.use_keyed_state(
+            ElementId::NamedChild(Arc::new(self.id.clone()), "editor".into()),
             cx,
-            |_w, _cx| Rc::new(RefCell::new(formatted.clone())),
-        );
-        {
-            let synced_cell = synced.read(cx).clone();
-            let cur = input_state.read(cx).value().trim().to_string();
-            if cur != *synced_cell.borrow() {
-                let typed = cur.clone();
-                *synced_cell.borrow_mut() = cur;
-                if !self.disabled {
-                    if let Ok(v) = typed.parse::<f64>() {
-                        let clamped = v.clamp(min, max);
-                        if (clamped - val).abs() > f64::EPSILON {
-                            if let Some(cb) = self.on_change.clone() {
-                                window.defer(cx, move |w, cx| cb(clamped, w, cx));
+            |window, cx| {
+                let current = Rc::new(RefCell::new(settings.clone()));
+                let latest = current.clone();
+                let subscription = window.subscribe(
+                    &input_state,
+                    cx,
+                    move |input, event: &InputEvent, window, cx| {
+                        let commit = match event {
+                            InputEvent::Change => false,
+                            InputEvent::Blur | InputEvent::PressEnter { .. } => true,
+                            _ => return,
+                        };
+                        let edit = latest.borrow().clone();
+                        let Some(change) = &edit.on_change else {
+                            return;
+                        };
+                        let text = input.read(cx).value();
+                        let next = edit.parse(&text, commit).unwrap_or(edit.value);
+                        if commit {
+                            let normalized = format_stepper_value(next, edit.decimals);
+                            if text.as_ref() != normalized {
+                                input.update(cx, |state, cx| {
+                                    state.set_value(normalized, window, cx)
+                                });
                             }
                         }
-                    }
-                }
-            } else if cur != formatted {
-                *synced_cell.borrow_mut() = formatted.clone();
-                let text = formatted.clone();
-                input_state.update(cx, |st, cx| {
-                    st.set_value(text, window, cx);
-                });
-            }
+                        if (next - edit.value).abs() > f64::EPSILON {
+                            latest.borrow_mut().value = next;
+                            change(next, window, cx);
+                        }
+                    },
+                );
+                (current, subscription)
+            },
+        );
+        let previous = editor.read(cx).0.replace(settings);
+        // Button, preset or unit changes are external. Echoes of our own
+        // edits must leave selection, undo history and the caret untouched.
+        if previous.value != val
+            || previous.decimals != self.decimals
+            || previous.on_change.is_some() != (self.on_change.is_some() && !self.disabled)
+        {
+            input_state.update(cx, |state, cx| state.set_value(formatted, window, cx));
         }
 
         let dec_id = ElementId::NamedChild(Arc::new(self.id.clone()), "dec".into());
@@ -217,18 +255,14 @@ impl RenderOnce for StepperInput {
             .font_weight(FontWeight::NORMAL)
             .text_color(tokens.foreground())
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .text_center()
-                    .child(
-                        Input::new(&input_state)
-                            .small()
-                            .appearance(false)
-                            .bordered(false)
-                            .text_align(gpui_kit::TextAlign::Center)
-                            .disabled(self.disabled),
-                    ),
+                div().flex_1().min_w(px(0.0)).text_center().child(
+                    Input::new(&input_state)
+                        .small()
+                        .appearance(false)
+                        .bordered(false)
+                        .text_align(gpui_kit::TextAlign::Center)
+                        .disabled(self.disabled),
+                ),
             );
 
         if let Some(unit_el) = self.unit {
@@ -273,5 +307,33 @@ impl RenderOnce for StepperInput {
                 .child(field)
                 .child(inc_btn),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stepper_keeps_partial_input_until_commit() {
+        let edit = EditSettings {
+            value: 1.0,
+            min: 0.1,
+            max: 10000.0,
+            decimals: 1,
+            on_change: None,
+        };
+        for text in ["", ".", "0", "0.", "1.", "NaN", "inf", "1.2.3"] {
+            assert_eq!(edit.parse(text, false), None);
+        }
+        for text in [".5", "0.5", "1.5", "12.5"] {
+            assert_eq!(edit.parse(text, false), edit.parse(text, true));
+            assert_eq!(edit.parse(text, true), text.parse().ok());
+        }
+        assert_eq!(edit.parse("", true), None);
+        assert_eq!(edit.parse("1.", true), Some(1.0));
+        assert_eq!(edit.parse("0", true), Some(0.1));
+        assert_eq!(edit.parse("10001", true), Some(10000.0));
+        assert_eq!(format_stepper_value(0.0005, 4), "0.0005");
     }
 }

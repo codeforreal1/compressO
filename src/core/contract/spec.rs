@@ -939,7 +939,7 @@ pub fn get_contract_json_schema(media_type: &str, one_shot: bool) -> Value {
                             "required": ["mode", "targetSizeMB"],
                             "properties": {
                                 "mode": { "const": "targetSize" },
-                                "targetSizeMB": { "type": "number", "minimum": 1, "maximum": 10000 }
+                                "targetSizeMB": { "type": "number", "minimum": 0.1, "maximum": 10000 }
                             }
                         },
                         {

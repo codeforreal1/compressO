@@ -1258,7 +1258,7 @@ fn validate_video_settings(
                         None => json!(10),
                         Some(v) => validate_number_range(
                             v,
-                            1.0,
+                            0.1,
                             10000.0,
                             "/settings/compression/targetSizeMB",
                             false,

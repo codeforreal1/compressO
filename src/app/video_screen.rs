@@ -1042,21 +1042,8 @@ impl CompressoApp {
                                                         .cursor_pointer()
                                                         .on_click(move |_, _, cx| {
                                                             cx.stop_propagation();
-                                                            let mut ep =
-                                                                gpui_kit::ExternalPaths::default();
-                                                            ep.0.push(clip_path.clone());
-                                                            cx.write_to_clipboard(
-                                                                gpui_kit::ClipboardItem {
-                                                                    entries: vec![
-                                                                        gpui_kit::ClipboardEntry::ExternalPaths(
-                                                                            ep,
-                                                                        ),
-                                                                    ],
-                                                                },
-                                                            );
-                                                            crate::ui::toast::success(
-                                                                cx,
-                                                                t_or("common.copied", "Copied to clipboard"),
+                                                            CompressoApp::copy_paths_to_clipboard(
+                                                                std::slice::from_ref(&clip_path), cx, true,
                                                             );
                                                         })
                                                         .child(
@@ -3038,25 +3025,27 @@ impl CompressoApp {
         } else {
             None
         };
-        let minimum_size_mb = plan_dims_opt
-            .filter(|_| out_dur > 0.0)
-            .map(|_| {
-                let mp = crate::core::planning::plan_video_target_size(&plan_input(1.0));
-                mp.minimum_size_in_mb.ceil().max(1.0)
-            })
-            .unwrap_or(1.0);
-        if cfg.target_size_mb < minimum_size_mb {
+        // The video planner already rounds up to tenths of a MB. Use the
+        // lowest bitrate tier for the floor, independent of the current draft.
+        let minimum_size_mb = if is_audio_mode {
+            0.05
+        } else if plan_opt.is_some() {
+            crate::core::planning::plan_video_target_size(&plan_input(0.1))
+                .minimum_size_in_mb.clamp(0.1, 10000.0)
+        } else {
+            0.1
+        };
+        if cfg.mode == "targetSize" && cfg.target_size_mb < minimum_size_mb {
             let app_raise = app.clone();
-            cx.spawn(async move |this, cx| {
-                let _ = app_raise.update(cx, |this, cx| {
-                    if this.video_cfg_mut(is_batch_audio).target_size_mb < minimum_size_mb {
-                        this.video_cfg_mut(is_batch_audio).target_size_mb = minimum_size_mb;
+            window.defer(cx, move |_, cx| {
+                app_raise.update(cx, |this, cx| {
+                    let cfg = this.video_cfg_mut(is_batch_audio);
+                    if cfg.mode == "targetSize" && cfg.target_size_mb < minimum_size_mb {
+                        cfg.target_size_mb = minimum_size_mb;
+                        cx.notify();
                     }
-                    cx.notify();
                 });
-                let _ = this;
-            })
-            .detach();
+            });
         }
         let format_mb = |mb: f64| {
             if (mb - mb.round()).abs() < 0.001 {
@@ -3206,7 +3195,7 @@ impl CompressoApp {
             } else {
                 cfg.target_size_mb
             };
-            let min_mb = minimum_size_mb.max(0.05);
+            let min_mb = minimum_size_mb;
             let min_disp = if is_kb { min_mb * 1000.0 } else { min_mb };
             let max_disp = if is_kb { 10000.0 * 1000.0 } else { 10000.0 };
             div()
@@ -3220,7 +3209,7 @@ impl CompressoApp {
                         .min_value(min_disp)
                         .max_value(max_disp)
                         .step(if is_kb { 10.0 } else { 0.1 })
-                        .decimals(if is_kb { 0 } else { 2 })
+                        .decimals(if is_kb { 0 } else { 3 })
                         .unit(
                             UnitSwitch::new("vid-target-unit", "KB", "MB", !is_kb)
                                 .disabled(target_disabled)
@@ -3265,7 +3254,7 @@ impl CompressoApp {
                         .min_value(minimum_size_mb / unit_scale)
                         .max_value(10000.0 / unit_scale)
                         .step(if is_gb { 0.1 } else { 1.0 })
-                        .decimals(if is_gb { 2 } else { 1 })
+                        .decimals(if is_gb { 4 } else { 1 })
                         .unit(
                             UnitSwitch::new("vid-target-unit", "MB", "GB", is_gb)
                                 .disabled(target_disabled)
@@ -6997,10 +6986,9 @@ impl CompressoApp {
                         ),
                     ]);
                     #[cfg(not(target_os = "linux"))]
-                    let result = clip.set_image(img);
+                    let result = crate::sys::clipboard_watch::write_own_media(|| clip.set_image(img));
                     result
                         .map_err(|e| format!("Could not copy frame to clipboard: {e}"))?;
-                    crate::sys::clipboard_watch::ignore_current_change();
                     Ok(())
                 })
                 .await;

@@ -1,5 +1,12 @@
 # Changelog
 
+### 5.0.0-beta.2
+
+- Fixed **Copy** showing success while leaving an older item on the clipboard. You can copy compressed files, individual clips and document pages from single and batch views. If the copy fails, CompressO shows an error.
+- **Drop Zone** ignores files that CompressO copies to the clipboard. Watched folder jobs leave the clipboard unchanged.
+- Fixed **Target Size** resetting while you cleared the field or typed a decimal. You can now enter values such as `0.5 MB` and `1.5 MB`. The minimum for a video depends on its duration and audio settings.
+- Video presets, the CLI and MCP now accept fractional targets below 1 MB, down to `0.1 MB`.
+
 ### 5.0.0-beta.1
 
 **CompressO now runs on GPUI on macOS, Windows and Linux.** The new desktop app has a native Rust interface and uses bundled FFmpeg for video and audio previews.

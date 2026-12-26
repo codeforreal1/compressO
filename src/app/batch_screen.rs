@@ -1700,7 +1700,7 @@ impl CompressoApp {
                             crate::ui::toast::info(cx, msg);
                         }
                         if domain.copy_output_to_clipboard && domain.copy_batch_output_to_clipboard {
-                            Self::copy_paths_to_clipboard(&clipboard_paths, cx);
+                            Self::copy_paths_to_clipboard(&clipboard_paths, cx, false);
                         }
                         app.batch.all_saved = !any_unsaved
                             && app.batch.items.values().any(|it| it.output.is_some());
@@ -1882,7 +1882,7 @@ impl CompressoApp {
                                 crate::ui::toast::info(cx, msg);
                             }
                             if domain.copy_output_to_clipboard && domain.copy_batch_output_to_clipboard {
-                                Self::copy_paths_to_clipboard(&clipboard_paths, cx);
+                                Self::copy_paths_to_clipboard(&clipboard_paths, cx, false);
                             }
                             if saved_folder.is_some() {
                                 app.batch.last_saved_folder = saved_folder;
@@ -2493,11 +2493,7 @@ impl CompressoApp {
                                 output_action("copy")
                                     .on_click(move |_, _, cx| {
                                         cx.stop_propagation();
-                                        CompressoApp::copy_paths_to_clipboard(&copy_paths, cx);
-                                        crate::ui::toast::success(
-                                            cx,
-                                            t_or("common.copied", "Copied to clipboard"),
-                                        );
+                                        CompressoApp::copy_paths_to_clipboard(&copy_paths, cx, true);
                                     })
                                     .child(
                                         CompressoIcon::new(CompressoIconName::Copy)

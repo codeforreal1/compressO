@@ -1129,7 +1129,9 @@ async fn save_session_outputs_headless(
                 }
             }
             if !clip_files.is_empty() {
-                let _ = copy_files_to_clipboard(app_handle.clone(), clip_files).await;
+                if let Err(err) = copy_files_to_clipboard(app_handle.clone(), clip_files).await {
+                    log::warn!("[clipboard] Could not copy output: {err}");
+                }
             }
         }
     }

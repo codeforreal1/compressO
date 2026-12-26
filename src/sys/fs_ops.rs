@@ -359,35 +359,56 @@ fn remember_saved_file(app_handle: &AppHandle, path: &PathBuf) -> String {
     path.to_string_lossy().to_string()
 }
 
-/// Copies files to the OS clipboard using `clipboard-rs` and marks the pasteboard change
-/// so `clipboard_watch` does not re-ingest CompressO's own outputs.
+/// GPUI accepts ExternalPaths for reading, but its macOS and Windows
+/// pasteboards ignore them on write. Publish real file references instead.
+pub fn write_clipboard_files(paths: &[PathBuf]) -> Result<(), String> {
+    use clipboard_rs::{Clipboard, ClipboardContext};
+    if paths.is_empty() || paths.iter().any(|path| !path.is_file()) {
+        return Err("Missing clipboard output".into());
+    }
+    let files = paths.iter()
+        .map(|p| p.to_str().map(str::to_owned).ok_or("Invalid clipboard path"))
+        .collect::<Result<Vec<_>, _>>()?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        let ctx = ClipboardContext::new().map_err(|err| err.to_string())?;
+        crate::sys::clipboard_watch::write_own_media(|| ctx.set_files(files))
+            .map_err(|err| err.to_string())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use clipboard_rs::ClipboardContent;
+        // X11 needs a live selection owner. Reuse it across successive copies.
+        static OWNER: std::sync::Mutex<Option<ClipboardContext>> = std::sync::Mutex::new(None);
+        let mut owner = OWNER.lock().unwrap_or_else(|e| e.into_inner());
+        if owner.is_none() {
+            *owner = Some(ClipboardContext::new().map_err(|err| err.to_string())?);
+        }
+        owner.as_ref().unwrap().set(vec![
+            ClipboardContent::Files(files),
+            ClipboardContent::Other(crate::sys::clipboard_watch::linux::OWN_COPY.into(), vec![1]),
+        ]).map_err(|err| err.to_string())
+    }
+}
+
 pub async fn copy_files_to_clipboard(
     app: AppHandle,
     files: Vec<ClipboardFile>,
 ) -> Result<(), String> {
-    let clipboard_dir = fs::reset_clipboard_dir(&app)?;
-    let mut file_paths = Vec::with_capacity(files.len());
+    let mut clipboard_dir = None;
+    let mut paths = Vec::with_capacity(files.len());
     for file in files {
-        match file.file_name {
-            Some(file_name) => {
-                let named_path = fs::link_file_with_name(&clipboard_dir, &file.path, &file_name)?;
-                file_paths.push(named_path.to_string_lossy().to_string());
+        paths.push(match file.file_name {
+            Some(name) => {
+                if clipboard_dir.is_none() {
+                    clipboard_dir = Some(fs::reset_clipboard_dir(&app)?);
+                }
+                fs::link_file_with_name(clipboard_dir.as_ref().unwrap(), &file.path, &name)?
             }
-            None => file_paths.push(file.path),
-        }
+            None => PathBuf::from(file.path),
+        });
     }
-    #[cfg(not(target_os = "linux"))]
-    {
-        use clipboard_rs::{Clipboard, ClipboardContext};
-        let ctx = ClipboardContext::new().map_err(|err| err.to_string())?;
-        ctx.set_files(file_paths).map_err(|err| err.to_string())?;
-        crate::sys::clipboard_watch::ignore_current_change();
-    }
-    #[cfg(target_os = "linux")]
-    {
-        let _ = file_paths;
-    }
-    Ok(())
+    write_clipboard_files(&paths)
 }
 
 /// Converts a clipboard entry (raw path or `file://` URL) to a filesystem path.

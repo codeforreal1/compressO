@@ -9,11 +9,17 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 
 ## 5.0.0-beta.2 fixes
 
-- [ ] **P0 — macOS: Copy after compression can leave stale clipboard contents.** Reported in `5.0.0-beta.1`. Copy a screenshot, compress a video with automatic saving enabled, click **Copy** beside **Save**, then paste. The previous screenshot can appear instead of the compressed video.
-  - Check whether recent clipboard changes introduced the regression. Verify that the compressed file pastes into Finder and a file-accepting chat after both automatic and manual saves.
+- [~] **P0 — Copy compressed media on macOS.** Single files, batch cards, clips, document pages and Drop Zone now use a shared file writer. Watched folders and CLI jobs skip automatic copying. The macOS pasteboard test verified single and multiple files, missing-file handling and the change count used to ignore our own writes.
+  - Still verify pasting into Finder and a file-accepting chat after automatic and manual saves. Check Drop Zone with Watch Clipboard enabled and test Windows and Linux clipboard behavior.
 
-- [ ] **Video → Target Size — allow decimal MB values.** Reported on macOS in `5.0.0-beta.1`. Clear the MB field and try typing `0.5` or `1.5`. The field immediately inserts `1` when cleared, prevents entering `0.5` and can turn `1.5` into `11`.
-  - Verify the field can stay empty while editing and accepts a decimal point as the user types. After pressing Enter or moving focus away, confirm both `0.5 MB` and `1.5 MB` retain their values and the output estimate uses the entered size.
+- [~] **P0 — Decimal Target Size input.** The shared stepper preserves drafts while editing and normalizes on Enter or blur. The video contract accepts targets from 0.1 MB. Duration and audio settings can raise the minimum. Parsing and preset round-trip tests passed.
+  - Check typing speed, clearing the field and entering `0.5` and `1.5` MB on a short video in single and batch views. Verify that the estimate, unit switch and saved preset agree.
+
+## Before stable release
+
+- [ ] **P0 — Investigate Windows installer detections [#236](https://github.com/codeforreal1/compressO/issues/236).** [VirusTotal](https://www.virustotal.com/gui/file/7591e2eda2c9f5f7c72858df6cf156f0dd50989dd6464b7c353fb1230713d5ee) showed 9 of 69 detections for the official `CompressO_5.0.0-beta.1_x64.exe`.
+  - Both GitHub download paths returned identical bytes. The updater signature verified and all 11 prebuilt tools matched commit `dacdce0a`. These checks establish file identity only.
+  - Compare the app, CLI, vtracer and installer components against a clean Windows build. Request Microsoft and Bitdefender reviews and record their findings before clearing the Windows release.
 
 ## 5.0 beta readiness
 
