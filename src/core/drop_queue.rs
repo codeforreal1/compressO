@@ -139,6 +139,9 @@ pub struct DropQueueItem {
     pub reason: Option<String>,
     /// The error it failed with, as the command line shows it
     pub error: Option<String>,
+    /// Image sequence folded into this single video item, when applicable
+    #[serde(skip)]
+    pub sequence: Option<crate::core::domain::VideoSequenceConfig>,
 }
 
 /// A command line job's choices (see `cli_server`): each setting left out follows the app
@@ -418,6 +421,64 @@ pub fn add_files_to_queue(
     cli_job: Option<CliJob>,
 ) -> Vec<DropQueueItem> {
     let group_id = nanoid!();
+    // Numbered images may form image sequences: fold each sequence into one video item
+    let image_paths: Vec<&str> = files
+        .iter()
+        .map(|file| file.path.as_str())
+        .filter(|path| {
+            std::path::Path::new(path)
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .is_some_and(|ext| {
+                    crate::core::contract::spec::IMAGE_INPUT_EXTENSIONS
+                        .contains(&ext.to_ascii_lowercase().as_str())
+                })
+        })
+        .collect();
+    let sequence_groups = if image_paths.len() >= 2 {
+        crate::core::sequence::detect_sequences(image_paths)
+            .into_iter()
+            .filter(|group| group.frames.len() >= 2)
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    let sequence_configs: std::collections::HashMap<
+        String,
+        crate::core::domain::VideoSequenceConfig,
+    > = sequence_groups
+        .iter()
+        .map(|group| {
+            (
+                group.frames[0].path.to_string_lossy().to_string(),
+                crate::core::sequence::sequence_config_from_group(
+                    group,
+                    crate::core::sequence::DEFAULT_INPUT_FPS,
+                ),
+            )
+        })
+        .collect();
+    let sequence_frame_paths: std::collections::HashSet<String> = sequence_groups
+        .iter()
+        .flat_map(|group| {
+            group
+                .frames
+                .iter()
+                .map(|frame| frame.path.to_string_lossy().to_string())
+        })
+        .collect();
+    let files: Vec<(crate::core::domain::CollectedFile, Option<crate::core::domain::VideoSequenceConfig>)> = files
+        .into_iter()
+        .filter_map(|file| {
+            if sequence_frame_paths.contains(&file.path) {
+                sequence_configs
+                    .get(&file.path)
+                    .map(|config| (file, Some(config.clone())))
+            } else {
+                Some((file, None))
+            }
+        })
+        .collect();
     log::info!("[drop-queue] Adding {} media", files.len());
     let mut added = Vec::new();
     update_queue(app_handle, |items| {
@@ -425,7 +486,7 @@ pub fn add_files_to_queue(
             return;
         }
         let batch_id = active_batch_id(items).unwrap_or_else(|| nanoid!());
-        for file in files {
+        for (file, sequence) in files {
             let is_queued = cli_job.is_none()
                 && items.iter().any(|item| {
                     item.path == file.path
@@ -462,6 +523,7 @@ pub fn add_files_to_queue(
                 cli_job: cli_job.clone(),
                 reason: None,
                 error: None,
+                sequence,
             };
             added.push(item.clone());
             items.push(item);

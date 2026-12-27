@@ -1595,5 +1595,10 @@
     "saveOutput": "Ausgabe sichern…",
     "fileBug": "Fehler melden",
     "requestFeature": "Funktion vorschlagen"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} Bilder",
+    "inputFps": "Eingabe-Bildrate",
+    "framesAndSignature": "{{frames}} Bilder · {{signature}}"
   }
 }

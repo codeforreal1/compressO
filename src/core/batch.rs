@@ -331,7 +331,8 @@ async fn compress_media_item(
                 .map_err(|e| format!("Failed to create ffmpeg instance: {}", e))?
                 .with_owner_window_opt(owner_window.as_deref())
                 .with_hardware_acceleration(config.use_hardware_acceleration)
-                .with_cpu_thread_limit(config.cpu_threads);
+                .with_cpu_thread_limit(config.cpu_threads)
+                .with_sequence(config.sequence.as_ref());
             ffmpeg_instance
                 .compress_video(
                     &config.video_path,

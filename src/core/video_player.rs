@@ -28,6 +28,9 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use gpui_kit::RenderImage;
 
+use super::domain::VideoSequenceConfig;
+use super::sequence::{build_concat_list, sequence_input_args};
+
 const MAX_PREVIEW_LONG_SIDE: u32 = 1920;
 const MAX_PREVIEW_FPS: f64 = 30.0;
 const AUDIO_SAMPLE_RATE: u32 = 48_000;
@@ -275,8 +278,63 @@ impl ActiveChildren {
     }
 }
 
+/// FFmpeg input description for previewing a folded image sequence instead of
+/// its first still frame. Keeping the concat list alive for the engine's
+/// lifetime lets every seek/play spawn reuse the same temporary manifest.
+#[derive(Clone)]
+pub(crate) struct SequencePreviewInput {
+    /// Input options preceding `-i`, e.g. `-framerate 30 -start_number 1`
+    /// or `-f concat -safe 0`.
+    pub(crate) args: Vec<String>,
+    /// Actual FFmpeg input: `<dir>/<pattern>` or the temp concat manifest.
+    pub(crate) input: PathBuf,
+    _concat_guard: Option<Arc<RemoveTempFile>>,
+}
+
+struct RemoveTempFile(PathBuf);
+
+impl Drop for RemoveTempFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+impl SequencePreviewInput {
+    pub(crate) fn from_config(sequence: &VideoSequenceConfig) -> Option<Self> {
+        let (concat_guard, concat_path) = if sequence.input_mode == "concat" {
+            let frames = sequence.frames.as_deref()?;
+            let dir = super::paths::app_cache_dir()?;
+            std::fs::create_dir_all(&dir).ok()?;
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok()?
+                .as_nanos();
+            let path = dir.join(format!(
+                "preview-concat-{}-{nanos}.txt",
+                std::process::id()
+            ));
+            std::fs::write(&path, build_concat_list(frames, &sequence.fps)).ok()?;
+            let display = path.to_string_lossy().to_string();
+            (Some(Arc::new(RemoveTempFile(path))), Some(display))
+        } else {
+            (None, None)
+        };
+        let args = sequence_input_args(sequence, concat_path.as_deref());
+        let dash_i = args.iter().position(|arg| arg == "-i")?;
+        let input = args.get(dash_i + 1)?.clone();
+        Some(Self {
+            args: args[..dash_i].to_vec(),
+            input: PathBuf::from(input),
+            _concat_guard: concat_guard,
+        })
+    }
+}
+
 struct SharedPlayer {
     path: PathBuf,
+    /// Set when the media is a folded image sequence; overrides `-i <path>` for
+    /// both seek and playback streams so the preview animates all frames.
+    sequence_input: Mutex<Option<SequencePreviewInput>>,
     duration_secs: f64,
     source_size: (u32, u32),
     preview_cap: AtomicU32,
@@ -489,6 +547,7 @@ impl VideoPlayerEngine {
         let engine = Self {
             shared: Arc::new(SharedPlayer {
                 path,
+                sequence_input: Mutex::new(None),
                 duration_secs,
                 source_size: (src_w, src_h),
                 preview_cap: AtomicU32::new(cap),
@@ -544,6 +603,7 @@ impl VideoPlayerEngine {
         Self {
             shared: Arc::new(SharedPlayer {
                 path,
+                sequence_input: Mutex::new(None),
                 duration_secs,
                 source_size: (1280, 720),
                 preview_cap: AtomicU32::new(1280),
@@ -670,6 +730,25 @@ impl VideoPlayerEngine {
     pub(crate) fn with_preview_format(self, media: &super::probe::ProbedMedia) -> Self {
         if cfg!(any(windows, target_os = "linux")) && self.shared.path == media.path {
             *self.shared.packed_matrix.lock().unwrap() = media.preview_matrix;
+        }
+        if let Some(sequence) = media.sequence.as_ref() {
+            match SequencePreviewInput::from_config(sequence) {
+                Some(input) => {
+                    log::info!(
+                        "[video-player] Sequence preview input ({}) args={:?} input={}",
+                        sequence.input_mode,
+                        input.args,
+                        input.input.display()
+                    );
+                    *self.shared.sequence_input.lock().unwrap() = Some(input);
+                    // `new()` already decoded frame 0 from the first still; redo the
+                    // initial seek with the sequence input so playback and seek agree.
+                    self.seek_to(0.0);
+                }
+                None => {
+                    log::warn!("[video-player] Failed to configure sequence preview input");
+                }
+            }
         }
         self
     }
@@ -923,41 +1002,51 @@ fn spawn_video_ffmpeg(
     single_frame: bool,
     nv12: bool,
     backend: PreviewBackend,
+    sequence_input: Option<&SequencePreviewInput>,
 ) -> std::io::Result<Child> {
     let mut cmd = super::tools::command_for_path(ffmpeg);
-    cmd.args(["-hide_banner", "-loglevel", "error", "-hwaccel"]);
-    match backend {
-        // Avoid auto on Linux. Unavailable driver libraries can abort FFmpeg.
-        PreviewBackend::Default => {
-            cmd.arg(if cfg!(target_os = "linux") { "none" } else { "auto" });
-        }
-        PreviewBackend::VideoToolbox => {
-            cmd.arg("videotoolbox");
-        }
-        PreviewBackend::VideoToolboxScale => {
-            cmd.args(["videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"]);
-        }
-        PreviewBackend::D3D11Scale => {
-            cmd.args(["d3d11va", "-hwaccel_output_format", "d3d11"]);
-        }
-        #[cfg(target_os = "linux")]
-        PreviewBackend::Vaapi(device) => {
-            device.configure(&mut cmd);
-            // Stop on the first decode error instead of scanning an unsupported file.
-            cmd.args([
-                "vaapi", "-hwaccel_device", &device.path(),
-                "-hwaccel_output_format", "vaapi", "-xerror",
-            ]);
+    cmd.args(["-hide_banner", "-loglevel", "error"]);
+    // Image sequences are decoded by the image2 / concat demuxer; hardware
+    // decoders (D3D11Scale / VideoToolbox) have no format to accelerate there.
+    if sequence_input.is_none() {
+        cmd.arg("-hwaccel");
+        match backend {
+            // Avoid auto on Linux. Unavailable driver libraries can abort FFmpeg.
+            PreviewBackend::Default => {
+                cmd.arg(if cfg!(target_os = "linux") { "none" } else { "auto" });
+            }
+            PreviewBackend::VideoToolbox => {
+                cmd.arg("videotoolbox");
+            }
+            PreviewBackend::VideoToolboxScale => {
+                cmd.args(["videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"]);
+            }
+            PreviewBackend::D3D11Scale => {
+                cmd.args(["d3d11va", "-hwaccel_output_format", "d3d11"]);
+            }
+            #[cfg(target_os = "linux")]
+            PreviewBackend::Vaapi(device) => {
+                device.configure(&mut cmd);
+                // Stop on the first decode error instead of scanning an unsupported file.
+                cmd.args([
+                    "vaapi", "-hwaccel_device", &device.path(),
+                    "-hwaccel_output_format", "vaapi", "-xerror",
+                ]);
+            }
         }
     }
-    cmd.args([
-        "-threads",
-        "2",
-        "-ss",
-        &format!("{start_secs:.3}"),
-        "-i",
-    ]);
-    cmd.arg(path);
+    cmd.args(["-threads", "2"]);
+    if let Some(seq) = sequence_input {
+        // Sequence input options must precede `-i`; `-ss` after `-i` performs
+        // an accurate decode-and-discard seek on image2 / concat demuxers.
+        cmd.args(&seq.args);
+        cmd.args(["-i"]);
+        cmd.arg(&seq.input);
+        cmd.args(["-ss", &format!("{start_secs:.3}")]);
+    } else {
+        cmd.args(["-ss", &format!("{start_secs:.3}"), "-i"]);
+        cmd.arg(path);
+    }
     cmd.args(["-map", "0:V:0", "-an", "-sn", "-dn"]);
     let scale_part = match backend {
         PreviewBackend::VideoToolboxScale => format!("scale_vt=w={w}:h={h},hwdownload,format=nv12"),
@@ -1027,6 +1116,7 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
 
         let started = Instant::now();
         let (w, h, vf_prefix) = shared.active_dims_and_vf();
+        let sequence_input = shared.sequence_input.lock().unwrap().clone();
         let mut child = match spawn_video_ffmpeg(
             &ffmpeg,
             &shared.path,
@@ -1043,6 +1133,7 @@ fn run_seek_worker(shared: Arc<SharedPlayer>, ffmpeg: PathBuf) {
             // software is cheap, and playback (the long-running stream)
             // keeps the VT savings.
             PreviewBackend::Default,
+            sequence_input.as_ref(),
         ) {
             Ok(c) => c,
             Err(err) => {
@@ -1136,7 +1227,12 @@ fn stream_until_hidden(
     // Four bytes per texel. Round only the playback pipe, never the
     // display bounds, source dimensions, seek frames or export settings.
     let w = if matrix.is_some() { w & !3 } else { w };
-    let backend = shared.preview_backend(ffmpeg, w, h, vf_prefix.is_some());
+    let sequence_input = shared.sequence_input.lock().unwrap().clone();
+    let backend = if sequence_input.is_some() {
+        PreviewBackend::Default
+    } else {
+        shared.preview_backend(ffmpeg, w, h, vf_prefix.is_some())
+    };
     if shared.generation.load(Ordering::SeqCst) != gen {
         return StreamEnd::Done;
     }
@@ -1153,6 +1249,7 @@ fn stream_until_hidden(
         false,
         nv12,
         backend,
+        sequence_input.as_ref(),
     ) {
         Ok(c) => c,
         Err(err) => {
@@ -1789,5 +1886,48 @@ mod tests {
         assert!(!engine.is_playing());
         drop(engine);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn sequence_preview_input_covers_sequence_and_concat_modes() {
+        use super::super::domain::VideoSequenceConfig;
+
+        let seq = VideoSequenceConfig {
+            fps: "24".into(),
+            input_mode: "sequence".into(),
+            directory: "F:/frames".into(),
+            pattern: Some("frame_%04d.png".into()),
+            start_number: Some(1),
+            frames: None,
+            frame_count: 6,
+        };
+        let input = SequencePreviewInput::from_config(&seq).unwrap();
+        assert_eq!(input.args, vec!["-framerate", "24", "-start_number", "1"]);
+        assert_eq!(input.input, PathBuf::from("F:/frames/frame_%04d.png"));
+        assert!(input._concat_guard.is_none());
+
+        let frames: Vec<String> = (1..=3)
+            .map(|i| format!("F:/frames/frame_{i:04}.png"))
+            .collect();
+        let concat = VideoSequenceConfig {
+            fps: "24".into(),
+            input_mode: "concat".into(),
+            directory: "F:/frames".into(),
+            pattern: None,
+            start_number: None,
+            frames: Some(frames.clone()),
+            frame_count: frames.len(),
+        };
+        let input = SequencePreviewInput::from_config(&concat).unwrap();
+        assert_eq!(input.args, vec!["-f", "concat", "-safe", "0"]);
+        assert!(input.input.to_string_lossy().ends_with(".txt"));
+        let content = std::fs::read_to_string(&input.input).unwrap();
+        assert!(content.contains("file 'F:/frames/frame_0001.png'"));
+        assert!(content.contains(&format!("duration {}", 1.0 / 24.0)));
+        let list_path = input.input.clone();
+        let guard = input._concat_guard.clone();
+        drop(input);
+        drop(guard);
+        assert!(!list_path.exists(), "temp concat list must be removed on drop");
     }
 }

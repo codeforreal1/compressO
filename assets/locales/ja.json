@@ -1595,5 +1595,10 @@
     "saveOutput": "出力を保存…",
     "fileBug": "バグを報告",
     "requestFeature": "機能をリクエスト"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} フレーム",
+    "inputFps": "入力フレームレート",
+    "framesAndSignature": "{{frames}} フレーム · {{signature}}"
   }
 }

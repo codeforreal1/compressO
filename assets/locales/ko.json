@@ -1595,5 +1595,10 @@
     "saveOutput": "결과 저장…",
     "fileBug": "버그 신고",
     "requestFeature": "기능 요청"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} 프레임",
+    "inputFps": "입력 프레임 레이트",
+    "framesAndSignature": "{{frames}} 프레임 · {{signature}}"
   }
 }

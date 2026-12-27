@@ -1595,5 +1595,10 @@
     "saveOutput": "Çıktıyı Kaydet…",
     "fileBug": "Hata Bildir",
     "requestFeature": "Özellik İste"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} kare",
+    "inputFps": "Giriş kare hızı",
+    "framesAndSignature": "{{frames}} kare · {{signature}}"
   }
 }

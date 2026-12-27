@@ -1615,5 +1615,10 @@
     "saveOutput": "Salva risultato…",
     "fileBug": "Segnala un errore",
     "requestFeature": "Richiedi una funzione"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} fotogrammi",
+    "inputFps": "Frequenza fotogrammi in ingresso",
+    "framesAndSignature": "{{frames}} fotogrammi · {{signature}}"
   }
 }

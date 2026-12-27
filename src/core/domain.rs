@@ -201,6 +201,33 @@ pub struct VideoCompressionConfig {
     /// Splits the compressed video into clips of this length, after compressing it
     #[serde(default)]
     pub clips: Option<VideoClipsConfig>,
+    /// An image sequence read as the input instead of `video_path` (a single video file)
+    #[serde(default)]
+    pub sequence: Option<VideoSequenceConfig>,
+}
+
+/// An image sequence used as a video's input (see `core::sequence`)
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct VideoSequenceConfig {
+    /// Input frame rate, as ffmpeg takes it (e.g. `24`, `23.976`)
+    pub fps: String,
+    /// `sequence` (a `%0Nd` pattern) or `concat` (an explicit list of frames)
+    pub input_mode: String,
+    /// Folder holding the frames
+    pub directory: String,
+    /// Frame name pattern relative to `directory` (sequence mode)
+    #[serde(default)]
+    pub pattern: Option<String>,
+    /// Frame number the pattern starts at (sequence mode)
+    #[serde(default)]
+    pub start_number: Option<u64>,
+    /// Absolute paths of the frames, in order (concat mode)
+    #[serde(default)]
+    pub frames: Option<Vec<String>>,
+    /// Number of frames in the sequence
+    #[serde(default)]
+    pub frame_count: usize,
 }
 
 /// Splits a compressed video into clips of `duration_seconds`

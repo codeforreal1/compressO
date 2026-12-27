@@ -1595,5 +1595,10 @@
     "saveOutput": "Save Output…",
     "fileBug": "Report a Bug",
     "requestFeature": "Request a Feature"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} frames",
+    "inputFps": "Input frame rate",
+    "framesAndSignature": "{{frames}} frames · {{signature}}"
   }
 }
