@@ -907,6 +907,7 @@ mod tests {
             dynamic_range_info: None,
             audio_tracks: Vec::new(),
             document_info: None,
+            sequence: None,
         }
     }
 

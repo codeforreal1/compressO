@@ -1112,7 +1112,12 @@ impl VideoUiConfig {
             SubtitlesConfig, VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
         };
 
-        let convert_to = self.output_container(&media.extension);
+        // An image sequence has no audio to extract: force a video container
+        let convert_to = if media.sequence.is_some() && self.is_audio_output() {
+            String::from("mp4")
+        } else {
+            self.output_container(&media.extension)
+        };
         let is_audio = self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio);
         let source_dims = match (media.width, media.height) {
             (Some(w), Some(h)) => Some((w, h)),
@@ -1347,6 +1352,37 @@ impl VideoUiConfig {
             None
         };
 
+        // Image sequences are video-only: quality encoding, no audio/trim/transform/subtitles/HDR
+        let (preset_name, quality, audio_config, transform_history, trim_segments, subtitles_config, watermark, dynamic_range) =
+            if media.sequence.is_some() {
+                let mut audio = audio_config;
+                audio.volume = 0;
+                audio.denoise_voice = None;
+                audio.external_audio_paths = None;
+                audio.selected_audio_tracks = None;
+                (
+                    Some(String::from("ironclad")),
+                    self.quality,
+                    audio,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            } else {
+                (
+                    preset_name,
+                    quality,
+                    audio_config,
+                    transform_history,
+                    trim_segments,
+                    subtitles_config,
+                    watermark,
+                    self.dynamic_range.clone(),
+                )
+            };
+
         let edits = self.custom_metadata.for_output(&convert_to);
         VideoCompressionConfig {
             video_id: media.id.clone(),
@@ -1376,10 +1412,11 @@ impl VideoUiConfig {
             subtitles_config,
             speed,
             target_size: None,
-            dynamic_range: self.dynamic_range.clone(),
+            dynamic_range,
             use_hardware_acceleration: Some(settings.use_hardware_acceleration),
             cpu_threads: settings.cpu_thread_limit,
             clips,
+            sequence: media.sequence.clone(),
         }
     }
 
@@ -1708,5 +1745,47 @@ mod tests {
         assert!(!cfg.is_original_dimensions(Some((1078, 1920))));
         cfg.clear_dimensions();
         assert!(cfg.is_original_dimensions(Some((1078, 1920))));
+    }
+
+    #[test]
+    fn to_domain_config_sequence_forces_quality_and_drops_unsupported() {
+        use crate::core::domain::VideoSequenceConfig;
+        use crate::core::probe::{MediaKind, ProbedMedia};
+        use crate::core::settings::DomainSettings;
+
+        let mut media = ProbedMedia::output_stub(
+            std::path::PathBuf::from("frames/frame_0001.png"),
+            100,
+            MediaKind::Video,
+        );
+        media.sequence = Some(VideoSequenceConfig {
+            fps: "24".into(),
+            input_mode: "sequence".into(),
+            directory: "frames".into(),
+            pattern: Some("frame_%04d.png".into()),
+            start_number: Some(1),
+            frames: None,
+            frame_count: 48,
+        });
+        media.duration_secs = Some(2.0);
+        let mut cfg = VideoUiConfig::default();
+        cfg.lossless = true;
+        cfg.enable_transform = true;
+        cfg.enable_trim = true;
+        cfg.enable_subtitles = true;
+        cfg.volume_pct = 100.0;
+        cfg.extension = "mp3".into();
+        let domain = cfg.to_domain_config(&media, &DomainSettings::default());
+        assert_eq!(domain.preset_name.as_deref(), Some("ironclad"));
+        assert_eq!(domain.convert_to_extension, "mp4");
+        assert_eq!(domain.audio_config.volume, 0);
+        assert!(domain.transform_history.is_none());
+        assert!(domain.trim_segments.is_none());
+        assert!(domain.subtitles_config.is_none());
+        assert!(domain.dynamic_range.is_none());
+        assert!(domain.target_size.is_none());
+        let seq = domain.sequence.expect("sequence passed through");
+        assert_eq!(seq.frame_count, 48);
+        assert_eq!(seq.fps, "24");
     }
 }

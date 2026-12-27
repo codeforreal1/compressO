@@ -688,6 +688,19 @@ async fn prepare_queue_item(
         .and_then(|j| j.convert_to_extension.as_deref())
         .map(str::to_ascii_lowercase);
 
+    if item.sequence.is_some() {
+        return prepare_sequence_item(
+            item,
+            settings,
+            presets,
+            &metadata,
+            hw_accel,
+            cpu_threads,
+            cli_ext.as_deref(),
+        )
+        .await;
+    }
+
     if INPUT_AUDIO_EXTENSIONS.contains(&source_ext.as_str()) {
         return prepare_audio_item(
             app_handle,
@@ -906,6 +919,7 @@ async fn prepare_audio_item(
                 use_hardware_acceleration: Some(hw_accel),
                 cpu_threads,
                 clips: None,
+                sequence: None,
             }),
             image_config: None,
             document_config: None,
@@ -919,6 +933,186 @@ async fn prepare_audio_item(
         preset_output,
         preset_name,
         contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "audio", cli_ext),
+    })
+}
+
+/// Prepares a folded image sequence as a video item: quality encoding with the frames as input,
+/// without audio, trim, transforms, subtitles, dynamic range or target size.
+async fn prepare_sequence_item(
+    item: &DropQueueItem,
+    settings: &DomainSettings,
+    presets: &PresetsStoreData,
+    metadata: &crate::core::domain::FileMetadata,
+    hw_accel: bool,
+    cpu_threads: Option<usize>,
+    cli_ext: Option<&str>,
+) -> Result<PreparedQueueItem, String> {
+    let sequence = item
+        .sequence
+        .as_ref()
+        .ok_or_else(|| String::from("Missing image sequence."))?;
+    let contract = queue_contract(item, "video").cloned();
+    let preset_id = if contract.is_some() {
+        String::from("cli-contract")
+    } else {
+        queue_preset_id(item, "video", settings, presets)
+    };
+    let preset: Option<StoredPreset> = if let Some(c) = &contract {
+        Some(translate::contract_to_preset(String::from("cli-contract"), c))
+    } else if preset_id != "standard" {
+        presets.presets.iter().find(|p| p.id == preset_id).cloned()
+    } else {
+        None
+    };
+    let psettings = preset.as_ref().map(|p| &p.settings);
+    let mut convert_to_ext = cli_ext
+        .map(str::to_string)
+        .or_else(|| {
+            psettings
+                .and_then(|s| s.get("convertToExtension"))
+                .and_then(|v| v.as_str())
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| String::from("mp4"));
+    if convert_to_ext == "-" || is_audio_output_ext(&convert_to_ext) {
+        convert_to_ext = String::from("mp4");
+    }
+    let quality = psettings
+        .and_then(|s| s.get("quality"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(50) as u16;
+    let speed = psettings
+        .and_then(|s| s.get("shouldEnableCustomSpeed"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        .then(|| {
+            psettings
+                .and_then(|s| s.get("customSpeed"))
+                .and_then(|v| v.as_f64())
+                .filter(|v| (*v - 1.0).abs() > f64::EPSILON)
+                .map(|v| v as f32)
+        })
+        .flatten();
+    let strip_metadata = psettings
+        .and_then(|s| s.get("shouldStripMetadata"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+
+    let fps = sequence
+        .fps
+        .parse::<f64>()
+        .unwrap_or(crate::core::sequence::DEFAULT_INPUT_FPS);
+    let duration = sequence.frame_count as f64 / fps.max(0.001);
+    let mut output_duration_ms = duration * 1000.0;
+    if let Some(spd) = speed {
+        output_duration_ms /= (spd as f64).clamp(0.25, 4.0);
+    }
+    if convert_to_ext == "gif" {
+        output_duration_ms *= 2.0;
+    }
+    let dims = image::image_dimensions(&item.path)
+        .ok()
+        .map(|(w, h)| (w as f64, h as f64));
+    let final_dimensions = psettings
+        .and_then(|s| s.get("resolution"))
+        .and_then(|v| v.as_f64())
+        .filter(|r| *r > 0.0)
+        .and_then(|res| dims.and_then(|d| longer_side_dimensions(d, res)));
+    let clips = if psettings
+        .and_then(|s| s.get("shouldEnableClips"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+        && convert_to_ext != "gif"
+    {
+        let mode = psettings
+            .and_then(|s| s.get("clipsMode"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("count");
+        let clip_duration = if mode == "count" {
+            let count = psettings
+                .and_then(|s| s.get("clipCount"))
+                .and_then(|v| v.as_u64())
+                .unwrap_or(2)
+                .max(2) as f64;
+            (output_duration_ms / 1000.0) / count
+        } else {
+            psettings
+                .and_then(|s| s.get("clipLengthInSeconds"))
+                .and_then(|v| v.as_f64())
+                .unwrap_or(60.0)
+        };
+        if clip_duration >= 1.0 && (output_duration_ms / 1000.0) > clip_duration {
+            Some(VideoClipsConfig {
+                duration_seconds: clip_duration,
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let original_size = sequence
+        .frames
+        .as_ref()
+        .map(|frames| {
+            frames
+                .iter()
+                .filter_map(|path| std::fs::metadata(path).ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(metadata.size);
+    let (preset_output, preset_name) =
+        resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
+
+    Ok(PreparedQueueItem {
+        media_config: MediaItemConfig {
+            video_config: Some(VideoCompressionConfig {
+                video_id: item.id.clone(),
+                video_path: item.path.clone(),
+                convert_to_extension: convert_to_ext,
+                preset_name: Some(String::from("ironclad")),
+                audio_config: AudioConfig {
+                    volume: 0,
+                    audio_channel_config: None,
+                    bitrate: None,
+                    audio_codec: None,
+                    selected_audio_tracks: None,
+                    external_audio_paths: None,
+                    denoise_voice: None,
+                },
+                quality,
+                dimensions: final_dimensions,
+                fps: None,
+                video_codec: None,
+                transform_history: None,
+                watermark: None,
+                strip_metadata: Some(strip_metadata),
+                metadata_config: None,
+                custom_thumbnail_path: None,
+                should_enable_custom_thumbnail: None,
+                trim_segments: None,
+                subtitles_config: None,
+                speed,
+                target_size: None,
+                dynamic_range: None,
+                use_hardware_acceleration: Some(hw_accel),
+                cpu_threads,
+                clips,
+                sequence: Some(sequence.clone()),
+            }),
+            image_config: None,
+            document_config: None,
+        },
+        original_name: metadata.file_name.clone(),
+        source_extension: extension_lower(&metadata.file_name),
+        original_size,
+        output_duration_ms,
+        media_type: "video",
+        preset_id,
+        preset_output,
+        preset_name,
+        contract: effective_queue_contract(contract.as_ref(), preset.as_ref(), "video", cli_ext),
     })
 }
 
@@ -1233,6 +1427,7 @@ async fn prepare_video_item(
                 use_hardware_acceleration: Some(hw_accel),
                 cpu_threads,
                 clips: None,
+                sequence: None,
             };
             let est_size = estimate_quality_size_cached(
                 app_handle,
@@ -1315,6 +1510,7 @@ async fn prepare_video_item(
                 use_hardware_acceleration: Some(hw_accel),
                 cpu_threads,
                 clips,
+                sequence: None,
             }),
             image_config: None,
             document_config: None,
@@ -1872,9 +2068,11 @@ async fn save_queue_outputs(
         .unwrap_or(settings.preserve_folder_structure);
     let merged = cli_job.is_some_and(|job| !job.merge_inputs.is_empty());
     let file_dates = source_stamp.filter(|_| preserve_file_dates(&prepared.contract, merged));
-    let replace_original_files = !merged && cli_job
-        .and_then(|j| j.replace_original_files)
-        .unwrap_or(settings.replace_original_files);
+    let replace_original_files = !merged
+        && item.sequence.is_none()
+        && cli_job
+            .and_then(|j| j.replace_original_files)
+            .unwrap_or(settings.replace_original_files);
 
     if !save_larger_outputs && prepared.original_size > 0 && output_size > prepared.original_size {
         return SaveOutcome::SkippedLarger;
@@ -2635,7 +2833,7 @@ mod tests {
             queue_order: 0, progress: 0.0, original_size: None, output_size: None, saved_path: None,
             page_retry: None, saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
             message: None, is_access_denied: false, needs_save_location: false, watch_folder_id: None,
-            watch_folder_name: None, cli_job: None, reason: None, error: None,
+            watch_folder_name: None, cli_job: None, reason: None, error: None, sequence: None,
         };
         for source in ["drop", "watch", "command"] {
             item.watch_folder_id = (source == "watch").then(|| "inbox".into());

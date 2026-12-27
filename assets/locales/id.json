@@ -1595,5 +1595,10 @@
     "saveOutput": "Simpan Hasil…",
     "fileBug": "Laporkan Bug",
     "requestFeature": "Minta Fitur"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} frame",
+    "inputFps": "Kecepatan bingkai masukan",
+    "framesAndSignature": "{{frames}} frame · {{signature}}"
   }
 }

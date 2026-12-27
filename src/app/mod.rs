@@ -3560,6 +3560,7 @@ impl CompressoApp {
             let frame_cancel = cancel.clone();
             let frame_batch = media.id.clone();
             let src_path = media.path.clone();
+            let seq_cfg = media.sequence.clone();
             let bg_frames = cx.background_executor().clone();
             cx.spawn(async move |this, cx| {
                 let Some(dir) = bg_frames.spawn(async move {
@@ -3583,6 +3584,7 @@ impl CompressoApp {
                     if frame_cancel.load(Ordering::SeqCst) { break; }
                     let out_path = dir.path().join(format!("f{idx}.jpg"));
                     let src = src_path.clone();
+                    let seq = seq_cfg.clone();
                     let out_bg = out_path.clone();
                     let flag = frame_cancel.clone();
                     let batch_id = frame_batch.clone();
@@ -3591,27 +3593,31 @@ impl CompressoApp {
                         let Ok(mut cmd) = crate::core::tool_bundle::command_plain("ffmpeg") else {
                             return false;
                         };
-                        cmd.args([
-                            "-hide_banner",
-                            "-loglevel",
-                            "error",
-                            "-ss",
-                            &format!("{t:.3}"),
-                            "-i",
-                        ])
-                        .arg(&src)
-                        .args([
-                            "-map",
-                            "0:V:0",
-                            "-frames:v",
-                            "1",
-                            "-vf",
-                            "scale=640:-2",
-                            "-q:v",
-                            "4",
-                            "-y",
-                        ])
-                        .arg(&out_bg);
+                        // Image sequences must be decoded via image2/concat rather than
+                        // the first frame alone: a single PNG fed into the JPEG slideshow
+                        // extractor fails with mjpeg's non-full-range YUV error, and the
+                        // slideshow would stay frozen on frame 1.
+                        let seq_input = seq.as_ref().and_then(
+                            crate::core::video_player::SequencePreviewInput::from_config,
+                        );
+                        cmd.args(["-hide_banner", "-loglevel", "error"]);
+                        if let Some(ref input) = seq_input {
+                            cmd.args(input.args.iter().map(|arg| arg.as_str()));
+                            cmd.arg("-i");
+                            cmd.arg(&input.input);
+                            cmd.args(["-ss", &format!("{t:.3}")]);
+                        } else {
+                            cmd.args(["-ss", &format!("{t:.3}"), "-i"])
+                                .arg(&src);
+                        }
+                        cmd.args(["-map", "0:V:0", "-frames:v", "1"]);
+                        // Exact seek on an image2/concat sequence can negotiate
+                        // limited-range YUV, which the mjpeg encoder rejects.
+                        if seq_input.is_some() {
+                            cmd.args(["-pix_fmt", "rgb24"]);
+                        }
+                        cmd.args(["-vf", "scale=640:-2", "-q:v", "4", "-y"])
+                            .arg(&out_bg);
                         cmd.stdout(std::process::Stdio::null());
                         let Ok(process) = crate::core::media_process::MediaProcessExecutorBuilder::new_plain()
                             .command(cmd)
@@ -4829,6 +4835,46 @@ impl CompressoApp {
         Vec::new()
     }
 
+    /// Updates the input frame rate of folded image sequences (0.1–240 fps) and their durations.
+    pub fn set_sequence_input_fps(&mut self, fps: f64, cx: &mut Context<Self>) {
+        let fps = fps.clamp(
+            crate::core::sequence::MIN_INPUT_FPS,
+            crate::core::sequence::MAX_INPUT_FPS,
+        );
+        for media in &mut self.media {
+            if let Some(sequence) = media.sequence.as_mut() {
+                sequence.fps = fps.to_string();
+                media.fps = Some(fps);
+                media.duration_secs = Some(sequence.frame_count as f64 / fps);
+            }
+        }
+        // The preview player caches `-framerate` / concat frame durations at
+        // construction; rebuild it so playback and scrubbing follow the new fps.
+        if let Some(media) = self.active_single_media().cloned() {
+            if media.sequence.is_some() && self.video_player.is_some() {
+                if let Some(prev) = self.video_player.take() {
+                    prev.stop();
+                }
+                let dur = media.duration_secs.unwrap_or(10.0).max(0.1);
+                let engine = VideoPlayerEngine::new(
+                    media.path.clone(),
+                    media.width.unwrap_or(1280),
+                    media.height.unwrap_or(720),
+                    dur,
+                    fps,
+                    false,
+                    self.preview_cap_long_side(),
+                )
+                .with_preview_format(&media);
+                self.source_player = Some(engine.clone());
+                self.video_player = Some(engine);
+                self.reset_timeline_to_preview_source(cx);
+                self.seek_video(0.0, cx);
+            }
+        }
+        cx.notify();
+    }
+
     fn import_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
         self.import_paths_then(paths, cx, None);
     }
@@ -4869,6 +4915,46 @@ impl CompressoApp {
             let collected = bg
                 .spawn(async move { collect_media_paths(&paths) })
                 .await;
+            // Numbered images may form image sequences: fold each sequence into one video entry
+            let image_paths: Vec<PathBuf> = collected
+                .iter()
+                .map(|(path, _)| path.clone())
+                .filter(|path| {
+                    path.extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| {
+                            crate::core::contract::spec::IMAGE_INPUT_EXTENSIONS
+                                .contains(&ext.to_ascii_lowercase().as_str())
+                        })
+                })
+                .collect();
+            let sequence_groups: Vec<crate::core::sequence::SequenceGroup> =
+                if image_paths.len() >= 2 {
+                    crate::core::sequence::detect_sequences(image_paths)
+                        .into_iter()
+                        .filter(|group| group.frames.len() >= 2)
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+            let sequence_by_first_frame: std::collections::HashMap<
+                PathBuf,
+                crate::core::sequence::SequenceGroup,
+            > = sequence_groups
+                .iter()
+                .map(|group| (group.frames[0].path.clone(), group.clone()))
+                .collect();
+            let sequence_frame_paths: std::collections::HashSet<PathBuf> = sequence_groups
+                .iter()
+                .flat_map(|group| group.frames.iter().map(|frame| frame.path.clone()))
+                .collect();
+            let collected: Vec<(PathBuf, Option<String>)> = collected
+                .into_iter()
+                .filter(|(path, _)| {
+                    !sequence_frame_paths.contains(path)
+                        || sequence_by_first_frame.contains_key(path)
+                })
+                .collect();
             let collected_len = collected.len();
             let _ = this.update(cx, |app, cx| {
                 app.total_loading_media_count = app.media.len() + collected_len;
@@ -4881,8 +4967,15 @@ impl CompressoApp {
             let mut last_ui_notify = std::time::Instant::now();
 
             for (path, rel) in collected {
+                let sequence_group = sequence_by_first_frame.get(&path).cloned();
                 let probe_res = bg
                     .spawn(async move {
+                        if let Some(group) = sequence_group {
+                            return Some(crate::core::probe::probe_sequence(
+                                &group,
+                                crate::core::probe::DEFAULT_SEQUENCE_FPS,
+                            ));
+                        }
                         let is_animated_webp = path
                             .extension()
                             .and_then(|e| e.to_str())

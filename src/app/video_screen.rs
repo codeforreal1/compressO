@@ -431,6 +431,13 @@ impl CompressoApp {
         let fps_text = current.fps
             .map(|f| format!("{f:.0}"))
             .unwrap_or_else(|| "—".to_string());
+        let is_sequence = media.sequence.is_some();
+        let seq_info = media.sequence.as_ref().map(|seq| {
+            (
+                seq.frame_count,
+                crate::core::sequence::sequence_signature(seq),
+            )
+        });
 
         // Single-line details: filename | size | ext | duration |
         // dimensions | fps | folder button | View Full Info — values
@@ -531,6 +538,27 @@ impl CompressoApp {
                         ))
                         .child(div().h(px(16.0)).child(Divider::vertical()))
                         .child(meta_value("vid-meta-fps-tip", "FPS", fps_value, None));
+                }
+                if let Some((frame_count, signature)) = seq_info.clone() {
+                    let label = format!("{frame_count} frames · {signature}");
+                    d = d
+                        .child(div().h(px(16.0)).child(Divider::vertical()))
+                        .child(Tooltip::new(
+                            "vid-meta-sequence-tip",
+                            crate::i18n::t_fmt(
+                                "sequence.framesAndSignature",
+                                "{{frames}} frames · {{signature}}",
+                                &[
+                                    ("frames", &frame_count.to_string()),
+                                    ("signature", &signature),
+                                ],
+                            ),
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(primary)
+                                .child(label),
+                        ));
                 }
                 if in_clips_grid {
                     d
@@ -1870,6 +1898,15 @@ impl CompressoApp {
             let store = &self.settings_state.read(cx).presets_store;
             for p in &store.presets {
                 if p.media_type == if is_audio_file_media { "audio" } else { "video" } {
+                    // Image sequences only encode by quality: exclude target-size presets
+                    if is_sequence
+                        && p.settings
+                            .get("shouldUseTargetSize")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false)
+                    {
+                        continue;
+                    }
                     opts.push(SelectOption::new(p.id.clone(), p.name.clone()));
                 }
             }
@@ -1963,6 +2000,36 @@ impl CompressoApp {
             }
         }
         let _ = a_reconfigure;
+
+        let a_seq_fps = app.clone();
+        let seq_fps_value = media
+            .sequence
+            .as_ref()
+            .and_then(|seq| seq.fps.parse::<f64>().ok())
+            .unwrap_or(crate::core::sequence::DEFAULT_INPUT_FPS);
+        let seq_fps_row = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_size(px(12.0))
+                    .text_color(muted)
+                    .child(t_or("sequence.inputFps", "Input frame rate")),
+            )
+            .child(
+                StepperInput::new("vid-sequence-input-fps", seq_fps_value)
+                    .min_value(crate::core::sequence::MIN_INPUT_FPS)
+                    .max_value(crate::core::sequence::MAX_INPUT_FPS)
+                    .step(1.0)
+                    .decimals(2)
+                    .disabled(inputs_disabled)
+                    .unit(div().text_size(px(12.0)).text_color(muted).child("fps"))
+                    .on_change(move |v, _w, cx| {
+                        a_seq_fps.update(cx, |this, cx| this.set_sequence_input_fps(v, cx));
+                    }),
+            );
 
         let right_header = div()
             .w_full()
@@ -2147,6 +2214,11 @@ impl CompressoApp {
                             TabItem::new("audio", t_or("outputSettings.tabs.audio", "Audio")),
                             TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
                         ]
+                    } else if is_sequence {
+                        vec![
+                            TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
+                            TabItem::new("others", t_or("outputSettings.tabs.others", "Others")),
+                        ]
                     } else {
                         vec![
                             TabItem::new("video", t_or("outputSettings.tabs.video", "Video")),
@@ -2156,7 +2228,11 @@ impl CompressoApp {
                     },
                 )
                 .full_width()
-                .selected_key(if is_audio_file_media
+                .selected_key(if (is_audio_file_media || is_sequence)
+                    && self.video_settings_tab.as_ref() == "audio"
+                {
+                    SharedString::from(if is_audio_file_media { "audio" } else { "video" })
+                } else if is_audio_file_media
                     && self.video_settings_tab.as_ref() == "video"
                 {
                     SharedString::from("audio")
@@ -2171,9 +2247,9 @@ impl CompressoApp {
                 }),
             );
 
-        let effective_tab = if is_audio_file_media
-            && self.video_settings_tab.as_ref() == "video"
-        {
+        let effective_tab = if is_sequence && self.video_settings_tab.as_ref() == "audio" {
+            "video"
+        } else if is_audio_file_media && self.video_settings_tab.as_ref() == "video" {
             "audio"
         } else {
             self.video_settings_tab.as_ref()
@@ -2201,6 +2277,7 @@ impl CompressoApp {
             .flex_col()
             .gap(px(12.0))
             .child(right_header)
+            .when(is_sequence, |d| d.child(seq_fps_row))
             .child(
                 div()
                     .id("vid-settings-scroll")
@@ -3286,6 +3363,11 @@ impl CompressoApp {
                 .into_any_element()
         };
 
+        // Image sequences are encoded by quality only
+        if media.sequence.is_some() {
+            return quality_panel.into_any_element();
+        }
+
         let mode_idx = if cfg.mode == "targetSize" { 1 } else { 0 };
         let quality_card = div()
             .w_full()
@@ -3345,6 +3427,7 @@ impl CompressoApp {
             || (is_batch_ctx && self.batch.is_process_completed)
             || self.is_loading_media;
         let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
+        let is_sequence = media.sequence.is_some();
         let dis_video = inputs_disabled || is_audio_out;
         let dis_codec = dis_video || is_gif_out;
 
@@ -4208,17 +4291,19 @@ impl CompressoApp {
             for ext in ["mp4", "mov", "mkv", "webm", "avi", "ts", "gif"] {
                 ext_options.push(SelectOption::new(ext, ext));
             }
-            let section_title = if has_no_audio_ext {
-                t_or("extension.extractAudioNone", "Extract audio (No audio found)")
-            } else {
-                t_or("extension.extractAudio", "Extract audio")
-            };
-            for ext in ["mp3", "m4a", "wav", "flac", "ogg", "opus"] {
-                ext_options.push(
-                    SelectOption::new(ext, ext)
-                        .section(section_title)
-                        .disabled(has_no_audio_ext),
-                );
+            if !is_sequence {
+                let section_title = if has_no_audio_ext {
+                    t_or("extension.extractAudioNone", "Extract audio (No audio found)")
+                } else {
+                    t_or("extension.extractAudio", "Extract audio")
+                };
+                for ext in ["mp3", "m4a", "wav", "flac", "ogg", "opus"] {
+                    ext_options.push(
+                        SelectOption::new(ext, ext)
+                            .section(section_title)
+                            .disabled(has_no_audio_ext),
+                    );
+                }
             }
         }
         let ext_select = Select::new("vid-ext-sel", ext_options)
@@ -4281,7 +4366,7 @@ impl CompressoApp {
             .child(div().w_full().opacity(video_only_opacity).child(
                 batch_res_el.unwrap_or(res_section),
             ))
-            .when(!is_batch_ctx, |d| {
+            .when(!is_batch_ctx && !is_sequence, |d| {
                 d.child(Divider::horizontal())
                     .child(
                         div()
@@ -5351,7 +5436,7 @@ impl CompressoApp {
         let is_batch_ctx = self.media.len() > 1 && self.batch.selected_media_index.is_none();
         let mut sections: Vec<AnyElement> = Vec::new();
         if !is_audio_file {
-            if !is_batch_ctx {
+            if !is_batch_ctx && media.sequence.is_none() {
             // ---- Subtitles ----
             let subtitles_unsupported =
                 output_container == "avi" || output_container == "ts";

@@ -13,7 +13,9 @@ use super::contract::spec::{
     AUDIO_INPUT_EXTENSIONS, DOCUMENT_INPUT_EXTENSIONS, IMAGE_INPUT_EXTENSIONS,
     VIDEO_INPUT_EXTENSIONS,
 };
+use super::domain::VideoSequenceConfig;
 use super::paths::app_cache_dir;
+use super::sequence::{sequence_config_from_group, SequenceGroup, DEFAULT_INPUT_FPS};
 use super::tools::{tool_command, BundledTool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,12 +91,17 @@ pub struct ProbedMedia {
     pub audio_tracks: Vec<ProbedAudioTrack>,
     /// Document inspection info for `MediaKind::Document`.
     pub document_info: Option<crate::core::domain::DocumentBasicInfo>,
+    /// Image-sequence info when numbered images were folded into one video entry.
+    pub sequence: Option<VideoSequenceConfig>,
 }
 
 impl ProbedMedia {
     pub fn trash_source(&self, enabled: bool) -> Option<&Path> {
-        (enabled && crate::sys::fs_ops::SourceStamp::eligible(&self.path, self.source_stamp))
-            .then_some(self.path.as_path())
+        // Never replace or trash an original when it is a frame of an image sequence
+        (enabled
+            && self.sequence.is_none()
+            && crate::sys::fs_ops::SourceStamp::eligible(&self.path, self.source_stamp))
+        .then_some(self.path.as_path())
     }
 
     /// Show known output values while inspecting it. Never fill missing fields from the source.
@@ -109,9 +116,51 @@ impl ProbedMedia {
             width: None, height: None, duration_secs: None, fps: None,
             video_codec: None, preview_matrix: None, audio_codec: None, bitrate_bps: None,
             thumbnail_path: None, dynamic_range_info: None, audio_tracks: Vec::new(),
-            document_info: None,
+            document_info: None, sequence: None,
         }
     }
+}
+
+/// Input frame rate a detected image sequence starts with (editable in the preview).
+pub const DEFAULT_SEQUENCE_FPS: f64 = DEFAULT_INPUT_FPS;
+
+/// Folds a detected image sequence into one video entry whose frames are the input.
+/// The first frame is kept as the entry's path and thumbnail; the sequence's frame count and
+/// input frame rate give its duration.
+pub fn probe_sequence(group: &SequenceGroup, fps: f64) -> Result<ProbedMedia, String> {
+    let first_frame = group
+        .frames
+        .first()
+        .map(|frame| frame.path.clone())
+        .ok_or_else(|| String::from("The image sequence has no frames."))?;
+    let relative_dir = first_frame
+        .parent()
+        .and_then(|parent| parent.file_name())
+        .and_then(|name| name.to_str())
+        .map(str::to_string);
+    let mut media = probe(first_frame, relative_dir, true)?;
+    let config = sequence_config_from_group(group, fps);
+    let fps = config.fps.parse::<f64>().unwrap_or(DEFAULT_SEQUENCE_FPS);
+    let size_bytes: u64 = group
+        .frames
+        .iter()
+        .filter_map(|frame| std::fs::metadata(&frame.path).ok())
+        .map(|m| m.len())
+        .sum();
+    media.kind = MediaKind::Video;
+    media.extension = String::from("mp4");
+    media.mime_type = String::from("video/mp4");
+    media.size_bytes = size_bytes;
+    media.duration_secs = Some(config.frame_count as f64 / fps);
+    media.fps = Some(fps);
+    media.video_codec = None;
+    media.audio_codec = None;
+    media.audio_tracks.clear();
+    media.bitrate_bps = None;
+    media.dynamic_range_info = None;
+    media.metadata = Default::default();
+    media.sequence = Some(config);
+    Ok(media)
 }
 
 /// Expand files and folders recursively into supported `(path, relative_dir)` pairs.
@@ -479,6 +528,7 @@ fn probe(path: PathBuf, relative_dir: Option<String>, thumbnail: bool) -> Result
         dynamic_range_info,
         audio_tracks,
         document_info,
+        sequence: None,
     })
 }
 
@@ -667,5 +717,29 @@ pub fn format_duration(secs: f64) -> String {
         format!("{h}:{m:02}:{s:02}")
     } else {
         format!("{m}:{s:02}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sequence_never_replaces_or_trashes_original_frames() {
+        let mut media = ProbedMedia::output_stub(
+            PathBuf::from("frames/frame_0001.png"),
+            100,
+            MediaKind::Video,
+        );
+        media.sequence = Some(VideoSequenceConfig {
+            fps: "30".into(),
+            input_mode: "sequence".into(),
+            directory: "frames".into(),
+            pattern: Some("frame_%04d.png".into()),
+            start_number: Some(1),
+            frames: None,
+            frame_count: 3,
+        });
+        assert!(media.trash_source(true).is_none());
     }
 }

@@ -1615,5 +1615,10 @@
     "saveOutput": "Salvar resultado…",
     "fileBug": "Relatar um erro",
     "requestFeature": "Solicitar recurso"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} quadros",
+    "inputFps": "Taxa de quadros de entrada",
+    "framesAndSignature": "{{frames}} quadros · {{signature}}"
   }
 }

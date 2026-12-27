@@ -1595,5 +1595,10 @@
     "saveOutput": "保存输出…",
     "fileBug": "报告错误",
     "requestFeature": "请求新功能"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} 帧",
+    "inputFps": "输入帧率",
+    "framesAndSignature": "{{frames}} 帧 · {{signature}}"
   }
 }

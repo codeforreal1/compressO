@@ -1595,5 +1595,10 @@
     "saveOutput": "आउटपुट सहेजें…",
     "fileBug": "बग की रिपोर्ट करें",
     "requestFeature": "सुविधा का अनुरोध करें"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} फ़्रेम",
+    "inputFps": "इनपुट फ़्रेम दर",
+    "framesAndSignature": "{{frames}} फ़्रेम · {{signature}}"
   }
 }

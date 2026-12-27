@@ -1595,5 +1595,10 @@
     "saveOutput": "Lưu đầu ra…",
     "fileBug": "Báo lỗi",
     "requestFeature": "Đề xuất tính năng"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} khung hình",
+    "inputFps": "Tốc độ khung hình đầu vào",
+    "framesAndSignature": "{{frames}} khung hình · {{signature}}"
   }
 }

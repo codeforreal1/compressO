@@ -1635,5 +1635,10 @@
     "saveOutput": "Zapisz wynik…",
     "fileBug": "Zgłoś błąd",
     "requestFeature": "Zaproponuj funkcję"
+  },
+  "sequence": {
+    "frameCount": "{{frames}} klatek",
+    "inputFps": "Wejściowa liczba klatek na sekundę",
+    "framesAndSignature": "{{frames}} klatek · {{signature}}"
   }
 }

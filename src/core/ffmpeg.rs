@@ -4,9 +4,10 @@ use crate::core::domain::{
     BatchVideoIndividualCompressionResult, CustomEvents,
     MediaMetadataConfig, MediaTransform, MediaTransformCrop, MediaTransformHistory, OutputOption,
     SubtitleStream, SubtitlesConfig, TargetSize, VideoClipResult, VideoClipsConfig,
-    VideoCompressionConfig, VideoCompressionProgress, VideoCompressionResult, VideoThumbnail,
-    VideoTrimSegment, VideoWatermarkConfig,
+    VideoCompressionConfig, VideoCompressionProgress, VideoCompressionResult, VideoSequenceConfig,
+    VideoThumbnail, VideoTrimSegment, VideoWatermarkConfig,
 };
+use crate::core::sequence::{build_concat_list, sequence_input_args};
 mod voice;
 use voice::{VoiceInput, VoiceProgress};
 use crate::core::ffprobe::FFPROBE;
@@ -54,6 +55,8 @@ pub struct FFMPEG {
     cpu_thread_limit: Option<usize>,
     /// Cached probe data reused across estimation samples so each sample does not respawn ffprobe
     pre_probed: Option<PreProbedInput>,
+    /// When set, the input is an image sequence rather than a single video file
+    sequence: Option<VideoSequenceConfig>,
 }
 
 use crate::core::contract::spec::{
@@ -331,6 +334,7 @@ impl FFMPEG {
             hardware_acceleration: None,
             cpu_thread_limit: None,
             pre_probed: None,
+            sequence: None,
         })
     }
 
@@ -352,6 +356,7 @@ impl FFMPEG {
             hardware_acceleration: None,
             cpu_thread_limit: None,
             pre_probed: None,
+            sequence: None,
         })
     }
 
@@ -430,6 +435,12 @@ impl FFMPEG {
     /// of decoding up to it, e.g. for the samples of `estimate_video_size`
     pub fn with_input_range(mut self, range: Option<(f64, f64)>) -> Self {
         self.input_range = range;
+        self
+    }
+
+    /// Compresses a sequence of still images as a video instead of a single video file
+    pub fn with_sequence(mut self, sequence: Option<&VideoSequenceConfig>) -> Self {
+        self.sequence = sequence.cloned();
         self
     }
 
@@ -657,6 +668,42 @@ impl FFMPEG {
         target_size: Option<&TargetSize>,
         dynamic_range: Option<&ImageDynamicRangeConfig>,
     ) -> Result<VideoCompressionResult, String> {
+        let sequence = self.sequence.as_ref();
+        // An image sequence replaces the video input: its frame rate (the timing of the still
+        // images) & its length (from its frame count) come from the sequence
+        let sequence_timing = match sequence {
+            Some(sequence) => {
+                let fps = sequence
+                    .fps
+                    .trim()
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|fps| fps.is_finite() && *fps > 0.0)
+                    .ok_or_else(|| String::from("Invalid frame rate."))?;
+                let frame_count = if sequence.input_mode == "concat" {
+                    sequence
+                        .frames
+                        .as_ref()
+                        .filter(|frames| !frames.is_empty())
+                        .ok_or_else(|| String::from("The image sequence has no frames."))?
+                        .len()
+                } else {
+                    if sequence.pattern.as_deref().unwrap_or_default().is_empty() {
+                        return Err(String::from("The image sequence has no frame pattern."));
+                    }
+                    sequence.frame_count
+                };
+                Some((fps, frame_count))
+            }
+            None => None,
+        };
+        let sequence_duration: Option<f64> = sequence_timing
+            .filter(|(_, frame_count)| *frame_count > 0)
+            .map(|(fps, frame_count)| frame_count as f64 / fps);
+        // A part of a sequence is not sampled (see `estimate_video_size`)
+        if sequence.is_some() && self.input_range.is_some() {
+            return Err(String::from("Image sequences cannot be sampled."));
+        }
         let is_audio_target = AUDIO_EXTENSIONS.contains(&convert_to_extension);
         let requested_audio_codec = audio_config.audio_codec.as_deref();
         if !EXTENSIONS.contains(&convert_to_extension) && !is_audio_target {
@@ -700,6 +747,8 @@ impl FFMPEG {
                         .map(|segment| (segment.end - segment.start).max(0.0))
                         .sum(),
                 )
+            } else if let Some(duration) = sequence_duration {
+                Some(duration)
             } else {
                 let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
                 ffprobe
@@ -720,7 +769,10 @@ impl FFMPEG {
         }
         let container = output_container(convert_to_extension);
 
-        let audio_streams = if let Some(streams) = self
+        let audio_streams = if sequence.is_some() {
+            // A sequence has no audio
+            Vec::new()
+        } else if let Some(streams) = self
             .pre_probed
             .as_ref()
             .and_then(|p| p.audio_streams.clone())
@@ -788,6 +840,8 @@ impl FFMPEG {
                         .map(|segment| (segment.end - segment.start).max(0.0))
                         .sum(),
                 )
+            } else if let Some(duration) = sequence_duration {
+                Some(duration)
             } else {
                 let mut ffprobe =
                     self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
@@ -807,7 +861,7 @@ impl FFMPEG {
             .map(|duration| format!("{:.3}", duration / clamped_speed.unwrap_or(1.0) as f64));
 
         let (existing_subtitle_count, existing_subtitle_streams): (usize, Vec<SubtitleStream>) = {
-            if let Some(subs_config) = subtitles_config {
+            if let Some(subs_config) = subtitles_config.filter(|_| sequence.is_none()) {
                 let preserve = subs_config.preserve_existing_subtitles.unwrap_or(false);
                 if preserve {
                     let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
@@ -923,11 +977,42 @@ impl FFMPEG {
             })
             .unwrap_or_default();
 
+        // A concat list of the sequence's frames is written next to the outputs, removed when done
+        let concat_list_file: Option<PathBuf> = match (sequence, sequence_timing) {
+            (Some(sequence), Some(_)) if sequence.input_mode == "concat" => {
+                let frames = sequence.frames.clone().unwrap_or_default();
+                let list_path = self.assets_dir.join(format!("{}-concat.txt", video_id));
+                std::fs::write(&list_path, build_concat_list(&frames, &sequence.fps))
+                    .map_err(|e| format!("Failed to write concat list: {e}"))?;
+                Some(list_path)
+            }
+            _ => None,
+        };
+        struct RemoveFileOnDrop(PathBuf);
+        impl Drop for RemoveFileOnDrop {
+            fn drop(&mut self) {
+                std::fs::remove_file(&self.0).ok();
+            }
+        }
+        let _concat_list_guard = concat_list_file
+            .as_ref()
+            .map(|path| RemoveFileOnDrop(path.clone()));
+        let concat_list_path: Option<String> = concat_list_file
+            .as_ref()
+            .map(|path| path.to_string_lossy().to_string());
+        let sequence_input_args_owned: Vec<String> = sequence
+            .map(|sequence| sequence_input_args(sequence, concat_list_path.as_deref()))
+            .unwrap_or_default();
+
         let mut cmd_args: Vec<&str> = Vec::new();
 
-        cmd_args.extend(input_range_args.iter().map(|arg| arg.as_str()));
-        cmd_args.push("-i");
-        cmd_args.push(video_path);
+        if sequence.is_some() {
+            cmd_args.extend(sequence_input_args_owned.iter().map(|arg| arg.as_str()));
+        } else {
+            cmd_args.extend(input_range_args.iter().map(|arg| arg.as_str()));
+            cmd_args.push("-i");
+            cmd_args.push(video_path);
+        }
 
         // Track input indices for mapping
         let mut input_index: usize = 1; // 0 is video, 1+ are thumbnails/subtitles
@@ -1043,7 +1128,8 @@ impl FFMPEG {
 
         // The source's dynamic range decides the codec (HDR needs HEVC instead of H.264), the
         // pixel format & the conversion (see `video_dynamic_range`)
-        let source_color = if is_audio_target {
+        let source_color = if is_audio_target || sequence.is_some() {
+            // An image sequence has no video colour information to convert
             None
         } else if let Some(cached) = self.pre_probed.as_ref().and_then(|p| p.source_color.clone())
         {
@@ -1095,27 +1181,31 @@ impl FFMPEG {
                 codec.to_string()
             } else {
                 if preset_name.is_none() {
-                    let source_streams = {
-                        let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
-                        ffprobe.get_video_streams(video_path).await?
-                    };
+                    if sequence.is_some() {
+                        default_codec(container)
+                    } else {
+                        let source_streams = {
+                            let mut ffprobe = self.probe()?.with_owner_window_opt(self.owner_window.as_deref());
+                            ffprobe.get_video_streams(video_path).await?
+                        };
 
-                    match source_streams.first() {
-                        Some(stream) => {
-                            let source_codec = if stream.codec == "av1" {
-                                "libsvtav1".to_string() // libsvtav1 is faster than original av1
-                            } else {
-                                stream.codec.clone()
-                            };
-                            if original_extension == convert_to_extension
-                                || is_codec_compatible(&source_codec, container)
-                            {
-                                source_codec
-                            } else {
-                                default_codec(container)
+                        match source_streams.first() {
+                            Some(stream) => {
+                                let source_codec = if stream.codec == "av1" {
+                                    "libsvtav1".to_string() // libsvtav1 is faster than original av1
+                                } else {
+                                    stream.codec.clone()
+                                };
+                                if original_extension == convert_to_extension
+                                    || is_codec_compatible(&source_codec, container)
+                                {
+                                    source_codec
+                                } else {
+                                    default_codec(container)
+                                }
                             }
+                            None => default_codec(container),
                         }
-                        None => default_codec(container),
                     }
                 } else {
                     default_codec(container)
@@ -1801,7 +1891,7 @@ impl FFMPEG {
                 Some(("product", "album")),
             _ => None,
         };
-        if !strip {
+        if !strip && sequence.is_none() {
             if let Some((from, to)) = alias {
                 let tags = self.probe()?.get_container_info(video_path).await?.tags;
                 if let Some((_, value)) = tags.into_iter().flatten().find(|(key, _)| key.eq_ignore_ascii_case(from)) {
@@ -1975,7 +2065,9 @@ impl FFMPEG {
         // by quality its bitrate is kept under a part of the source's (faster playback packs more
         // of it in each second): the output never comes out larger than its original
         let quality_cap_kbps = match &hardware_encoder {
-            Some(encoder) if encoder.api == hardware_encoder::Api::VideoToolbox => {
+            Some(encoder)
+                if encoder.api == hardware_encoder::Api::VideoToolbox && sequence.is_none() =>
+            {
                 let source_bitrate = match self
                     .pre_probed
                     .as_ref()
@@ -2108,6 +2200,8 @@ impl FFMPEG {
                                     .map(|segment| (segment.end - segment.start).max(0.0))
                                     .sum(),
                             )
+                        } else if let Some(duration) = sequence_duration {
+                            Some(duration)
                         } else if let Ok(mut ffprobe) = self.probe()
                             .map(|p| p.with_owner_window_opt(self.owner_window.as_deref()))
                         {
@@ -2429,6 +2523,9 @@ impl FFMPEG {
         config: &VideoCompressionConfig,
         duration: f64,
     ) -> Result<u64, String> {
+        if config.sequence.is_some() {
+            return Err(String::from("Image sequences cannot be sampled."));
+        }
         // The parts of the video kept (all of it, unless trimmed)
         let segments: Vec<(f64, f64)> = config
             .trim_segments
@@ -2668,7 +2765,10 @@ impl FFMPEG {
                 AbortOnDrop(Some(handle))
             };
 
-            let mut ffmpeg_instance = match self.new_like().map(|f| f.with_owner_window_opt(self.owner_window.as_deref())) {
+            let mut ffmpeg_instance = match self.new_like().map(|f| {
+                f.with_owner_window_opt(self.owner_window.as_deref())
+                    .with_sequence(video_options.sequence.as_ref())
+            }) {
                 Ok(f) => f,
                 Err(e) => return Err(format!("Failed to create ffmpeg instance: {}", e)),
             };
@@ -5380,5 +5480,228 @@ mod voice_denoise_tests {
             String::from_utf8_lossy(&output.stderr)
         );
         assert!(std::fs::metadata(&m4a_path).unwrap().len() > 0);
+    }
+}
+
+#[cfg(test)]
+mod sequence_integration_tests {
+    use super::*;
+    use crate::core::sequence::{detect_sequences, sequence_config_from_group};
+    use crate::core::tools::{tool_command, BundledTool};
+
+    fn silent_audio() -> AudioConfig {
+        AudioConfig {
+            volume: 0,
+            audio_channel_config: None,
+            bitrate: None,
+            audio_codec: None,
+            selected_audio_tracks: None,
+            external_audio_paths: None,
+            denoise_voice: None,
+        }
+    }
+
+    fn generate_frames(dir: &Path, names: &[&str], uneven: bool) -> Vec<PathBuf> {
+        for (i, name) in names.iter().enumerate() {
+            let path = dir.join(name);
+            let size = if uneven && i % 2 == 1 { "80x80" } else { "64x64" };
+            let color = ["red", "green", "blue", "yellow", "purple", "cyan"][i % 6];
+            let status = tool_command(BundledTool::Ffmpeg)
+                .unwrap()
+                .args([
+                    "-v",
+                    "error",
+                    "-y",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    &format!("color=c={color}:s={size}:d=0.05"),
+                    "-frames:v",
+                    "1",
+                ])
+                .arg(&path)
+                .status()
+                .unwrap();
+            assert!(status.success(), "generate frame {name}");
+        }
+        names.iter().map(|name| dir.join(name)).collect()
+    }
+
+    fn sequence_for(files: &[PathBuf], fps: f64) -> VideoSequenceConfig {
+        let groups = detect_sequences(files);
+        assert_eq!(groups.len(), 1);
+        sequence_config_from_group(&groups[0], fps)
+    }
+
+    fn encoder_for(dir: &Path, sequence: Option<&VideoSequenceConfig>) -> FFMPEG {
+        let mut encoder = FFMPEG::new_plain()
+            .unwrap()
+            .with_hardware_acceleration(Some(false))
+            .with_sequence(sequence);
+        encoder.assets_dir = dir.to_path_buf();
+        encoder
+    }
+
+    async fn encode(
+        dir: &Path,
+        first_frame: &Path,
+        sequence: &VideoSequenceConfig,
+        ext: &str,
+        clips: Option<&VideoClipsConfig>,
+    ) -> Result<VideoCompressionResult, String> {
+        encoder_for(dir, Some(sequence))
+            .compress_video(
+                first_frame.to_str().unwrap(),
+                ext,
+                Some("ironclad"),
+                "seq-test",
+                None,
+                &silent_audio(),
+                50,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(true),
+                None,
+                None,
+                None,
+                None,
+                None,
+                clips,
+                None,
+                None,
+            )
+            .await
+    }
+
+    #[tokio::test]
+    async fn continuous_sequence_encodes_mp4_and_clips() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = generate_frames(
+            dir.path(),
+            &[
+                "frame_0001.png",
+                "frame_0002.png",
+                "frame_0003.png",
+                "frame_0004.png",
+            ],
+            false,
+        );
+        let sequence = sequence_for(&files, 1.0);
+        assert_eq!(sequence.input_mode, "sequence");
+        assert_eq!(sequence.frame_count, 4);
+        let out = encode(dir.path(), &files[0], &sequence, "mp4", None)
+            .await
+            .expect("encode continuous sequence");
+        assert!(Path::new(&out.file_path).is_file());
+        assert!(std::fs::metadata(&out.file_path).unwrap().len() > 0);
+        assert!(!dir.path().join("seq-test-concat.txt").exists());
+        std::fs::remove_file(&out.file_path).ok();
+
+        let clips = VideoClipsConfig {
+            duration_seconds: 2.0,
+        };
+        let split = encode(dir.path(), &files[0], &sequence, "mp4", Some(&clips))
+            .await
+            .expect("split sequence into clips");
+        assert_eq!(split.clips.len(), 2, "4 frames at 1 fps / 2s clips");
+        for clip in &split.clips {
+            assert!(Path::new(&clip.file_path).is_file());
+            std::fs::remove_file(&clip.file_path).ok();
+        }
+    }
+
+    #[tokio::test]
+    async fn gap_and_uneven_width_use_concat_list_and_remove_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = generate_frames(
+            dir.path(),
+            &["frame_1.png", "frame_2.png", "frame_10.png"],
+            true,
+        );
+        let sequence = sequence_for(&files, 10.0);
+        assert_eq!(sequence.input_mode, "concat");
+        assert_eq!(sequence.frame_count, 3);
+        let out = encode(dir.path(), &files[0], &sequence, "mp4", None)
+            .await
+            .expect("encode concat sequence");
+        assert!(Path::new(&out.file_path).is_file());
+        assert!(std::fs::metadata(&out.file_path).unwrap().len() > 0);
+        assert!(
+            !dir.path().join("seq-test-concat.txt").exists(),
+            "concat list must be removed when done"
+        );
+        std::fs::remove_file(&out.file_path).ok();
+    }
+
+    #[tokio::test]
+    async fn sequence_exports_gif() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = generate_frames(
+            dir.path(),
+            &["frame_0001.png", "frame_0002.png", "frame_0003.png"],
+            false,
+        );
+        let sequence = sequence_for(&files, 10.0);
+        let out = encode(dir.path(), &files[0], &sequence, "gif", None)
+            .await
+            .expect("encode sequence as gif");
+        assert!(out.file_path.ends_with(".gif"));
+        assert!(Path::new(&out.file_path).is_file());
+        assert!(std::fs::metadata(&out.file_path).unwrap().len() > 0);
+    }
+
+    #[tokio::test]
+    async fn sequence_rejects_sampling_and_input_range() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = generate_frames(dir.path(), &["frame_0001.png", "frame_0002.png"], false);
+        let sequence = sequence_for(&files, 10.0);
+        let config = VideoCompressionConfig {
+            sequence: Some(sequence.clone()),
+            ..serde_json::from_str(
+                r#"{
+                    "videoId": "seq", "videoPath": "frame_0001.png",
+                    "convertToExtension": "mp4", "quality": 50,
+                    "audioConfig": {"volume": 0}
+                }"#,
+            )
+            .unwrap()
+        };
+        let err = encoder_for(dir.path(), None)
+            .estimate_video_size("estimate", &config, 1.0)
+            .await
+            .unwrap_err();
+        assert_eq!(err, "Image sequences cannot be sampled.");
+
+        let err = encoder_for(dir.path(), Some(&sequence))
+            .with_input_range(Some((0.0, 0.5)))
+            .compress_video(
+                files[0].to_str().unwrap(),
+                "mp4",
+                Some("ironclad"),
+                "seq-range",
+                None,
+                &silent_audio(),
+                50,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(true),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err, "Image sequences cannot be sampled.");
     }
 }

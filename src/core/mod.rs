@@ -51,6 +51,8 @@ pub mod probe;
 #[allow(dead_code)]
 pub mod queue_runner;
 #[allow(dead_code)]
+pub mod sequence;
+#[allow(dead_code)]
 pub mod session;
 pub mod settings;
 #[allow(dead_code)]
