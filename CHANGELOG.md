@@ -3,7 +3,10 @@
 ### 5.0.0-beta.3
 
 - Video **Target Size** now chooses the bitrate, resolution and frame rate automatically. It ignores the Quality slider and Lossless toggle. Switching back to **Quality** restores your previous settings.
-- Fixed batch video exports using old settings after you changed **Target Size** in the sidebar. Individually customized videos keep their own settings.
+- Batch exports now use the latest sidebar settings for video, audio, images and documents, including **Target Size**, **Speed**, **Lossless** and **Strip File Dates**. Individually customized files keep their own settings.
+- Saving a desktop preference no longer undoes changes made through the CLI, MCP or Drop Zone. This fixes a case where **Move original files to Trash** could turn back on.
+- Hiding the menu bar or system tray icon pauses **Watch clipboard**. When you show the icon again, Drop Zone skips anything copied while it was hidden.
+- Turning **Copy output to clipboard** back on now remembers your **Include batch outputs** choice.
 - Fixed an issue on macOS where hardware-encoded H.264 and HEVC videos could stay nearly the same size even after you lowered **Quality** or resolution. **Target Size** still uses bitrate controls.
 - Fixed hardware encoding ignoring the **CPU thread limit** for decoding and filtering. The limit applies separately to each stage, so total CPU usage can vary.
 - Single and batch video progress now shows a **CPU** or **GPU** badge. If hardware encoding is unavailable, CompressO shows one notice per job or batch and switches to CPU encoding while keeping your selected codec and resolution.

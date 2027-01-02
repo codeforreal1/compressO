@@ -53,6 +53,56 @@ fn isolated(run: impl std::future::Future<Output = ()>) {
     eprint!("{stderr}");
 }
 
+#[test]
+fn stale_desktop_settings_cannot_restore_trash_or_overwrite_other_clients() {
+    isolated(async {
+        use crate::core::settings;
+        use crate::ui::settings_dialog::SettingsState;
+
+        let host = AppHandle::new();
+        let mut desktop = SettingsState::default();
+        let (initial, _) = settings::update_with(&host, |d| {
+            d.set_replace_original_files(true);
+            d.show_menu_bar_icon = false;
+            d.watch_clipboard = false;
+            Ok(())
+        }).unwrap();
+        desktop.apply_domain(initial);
+        assert!(desktop.replace_original);
+
+        // Simulate edits arriving before the desktop consumes the change events.
+        settings::patch_from_json(&host, &serde_json::json!({
+            "replaceOriginalFiles": false,
+            "cpuThreadLimit": 1,
+            "useHardwareAcceleration": true,
+            "copyBatchOutputToClipboard": false,
+            "outputFileNameTemplate": "custom-{name}",
+            "enableVideoPreviews": true
+        })).unwrap();
+        let (mut expected, _) = settings::update_with(&host, |d| {
+            d.auto_compress = false;
+            d.watch_clipboard = true;
+            Ok(())
+        }).unwrap();
+        assert!(!crate::sys::clipboard_watch::is_enabled());
+        desktop.tinted_window = !desktop.tinted_window;
+        desktop.persist_appearance();
+        assert_eq!(settings::get(&host), expected);
+        for enabled in [true, false, true] {
+            desktop.update_domain(|d| d.copy_output_to_clipboard = enabled);
+            expected.copy_output_to_clipboard = enabled;
+            assert_eq!(settings::get(&host), expected);
+            assert!(!desktop.replace_original && !desktop.copy_batch_to_clipboard);
+            assert!(!desktop.drop_auto_compress && desktop.drop_watch_clipboard);
+            assert!(desktop.hardware_acceleration);
+            assert_eq!(desktop.cpu_thread_limit, 1.0);
+            assert_eq!(desktop.output_file_name_template, "custom-{name}");
+            assert_eq!(crate::core::cpu_limit::thread_limit(), Some(1));
+            assert!(crate::core::hardware_encoder::is_enabled());
+        }
+    });
+}
+
 fn fixture(file: &str, args: &[&str]) -> ProbedMedia {
     let path = crate::core::paths::app_data_dir().unwrap().join(file);
     let output = tool_command(BundledTool::Ffmpeg)

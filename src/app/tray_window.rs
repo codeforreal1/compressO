@@ -150,9 +150,6 @@ fn update_domain_setting(mutate: impl FnOnce(&mut crate::core::settings::DomainS
         mutate(d);
         Ok(())
     });
-    let domain = crate::core::settings::get(&host);
-    drop_queue::sync_auto_compress_from_core(&host);
-    crate::sys::clipboard_watch::set_enabled(&host, domain.watch_clipboard);
 }
 
 // ---------------------------------------------------------------------------
@@ -249,9 +246,25 @@ pub fn start_tray_controller(
     cx: &mut gpui_kit::App,
 ) {
     let host = AppHandle::default();
-    let domain = crate::core::settings::load_domain_settings();
-    drop_queue::sync_auto_compress_from_core(&host);
-    crate::sys::clipboard_watch::set_enabled(&host, domain.watch_clipboard);
+    // The tray can outlive the main window. Follow settings from every writer.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+    let event = crate::core::domain::CustomEvents::CoreSettingsChanged;
+    let id = host.listen_any(event.as_ref(), move |_| {
+        let _ = tx.try_send(());
+    });
+    let guard = crate::core::host::EventListenerGuard::for_app(host.clone(), id);
+    let domain = crate::core::settings::get(&host);
+    let mut visible = domain.show_menu_bar_icon;
+    cx.spawn(async move |cx| {
+        let _guard = guard;
+        while rx.recv().await.is_some() {
+            let show = crate::core::settings::get(&host).show_menu_bar_icon;
+            if show != visible {
+                visible = show;
+                cx.update(|cx| sync_menu_bar_icon(show, cx));
+            }
+        }
+    }).detach();
 
     #[cfg(target_os = "macos")]
     {
@@ -1083,7 +1096,7 @@ impl TrayPopoverView {
         muted: gpui_kit::Hsla,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if !crate::sys::clipboard_watch::supported() || (cfg!(target_os = "linux") && !self.show_menu_bar_icon) {
+        if !crate::sys::clipboard_watch::supported() || !self.show_menu_bar_icon {
             return div().into_any_element();
         }
         let view = cx.entity();

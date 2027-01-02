@@ -39,11 +39,7 @@ impl SettingsDialog {
                     .checked(st.copy_to_clipboard)
                     .on_change(move |v, _w, cx| {
                         s_cp.update(cx, |s, cx| {
-                            s.copy_to_clipboard = v;
-                            if v {
-                                s.copy_batch_to_clipboard = true;
-                            }
-                            s.persist_settings();
+                            s.update_domain(|d| d.copy_output_to_clipboard = v);
                             cx.notify();
                         });
                     }),
@@ -63,8 +59,7 @@ impl SettingsDialog {
                         .checked(st.copy_batch_to_clipboard)
                         .on_change(move |v, _w, cx| {
                             s_cpb.update(cx, |s, cx| {
-                                s.copy_batch_to_clipboard = v;
-                                s.persist_settings();
+                                s.update_domain(|d| d.copy_batch_output_to_clipboard = v);
                                 cx.notify();
                             });
                         }),
@@ -147,13 +142,12 @@ impl SettingsDialog {
                                 .on_change(move |v, _w, cx| {
                                     let needs_pick = v.as_ref() == "fixedFolder"
                                         && s_loc.read(cx).save_folder.is_none();
-                                    let prev_loc = s_loc.read(cx).save_location.clone();
-                                    s_loc.update(cx, |s, cx| {
-                                        s.save_location = v.clone();
-                                        s.persist_settings();
-                                        cx.notify();
-                                    });
-                                    if needs_pick {
+                                    if !needs_pick {
+                                        s_loc.update(cx, |s, cx| {
+                                            s.update_domain(|d| d.save_location = SaveLocation::from_str(&v));
+                                            cx.notify();
+                                        });
+                                    } else {
                                         let rx = cx.prompt_for_paths(PathPromptOptions {
                                             files: false,
                                             directories: true,
@@ -171,17 +165,15 @@ impl SettingsDialog {
                                                 .flatten()
                                                 .and_then(|mut p| p.pop());
                                             let _ = cx.update(|cx| {
-                                                state_ent.update(cx, |s, cx| {
-                                                    if let Some(dir) = picked {
-                                                        s.save_folder = Some(
-                                                            dir.to_string_lossy().to_string(),
-                                                        );
-                                                    } else {
-                                                        s.save_location = prev_loc;
-                                                    }
-                                                    s.persist_settings();
-                                                    cx.notify();
-                                                });
+                                                if let Some(dir) = picked {
+                                                    state_ent.update(cx, |s, cx| {
+                                                        s.update_domain(|d| {
+                                                            d.save_location = SaveLocation::FixedFolder;
+                                                            d.save_folder = Some(dir.to_string_lossy().into_owned());
+                                                        });
+                                                        cx.notify();
+                                                    });
+                                                }
                                             });
                                         })
                                         .detach();
@@ -214,8 +206,7 @@ impl SettingsDialog {
                                                     let dir_str = dir.to_string_lossy().to_string();
                                                     let _ = cx.update(|cx| {
                                                         state_ent.update(cx, |s, cx| {
-                                                            s.save_folder = Some(dir_str);
-                                                            s.persist_settings();
+                                                            s.update_domain(|d| d.save_folder = Some(dir_str));
                                                             cx.notify();
                                                         });
                                                         crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderUpdated"));
@@ -278,8 +269,7 @@ impl SettingsDialog {
                                                 inp.set_value(next.clone(), w, cx);
                                             });
                                             st_e.update(cx, |s, cx| {
-                                                s.output_file_name_template = next;
-                                                s.persist_settings();
+                                                s.update_domain(|d| d.output_file_name_template = next);
                                                 cx.notify();
                                             });
                                         })
@@ -320,8 +310,7 @@ impl SettingsDialog {
                             .checked(st.preserve_folders)
                             .on_change(move |v, _w, cx| {
                                 s_pf.update(cx, |s, cx| {
-                                    s.preserve_folders = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.preserve_folder_structure = v);
                                     cx.notify();
                                 });
                             }),
@@ -338,8 +327,7 @@ impl SettingsDialog {
                             .checked(st.skip_larger)
                             .on_change(move |v, _w, cx| {
                                 s_sl.update(cx, |s, cx| {
-                                    s.skip_larger = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.save_larger_outputs = !v);
                                     cx.notify();
                                 });
                             }),
@@ -353,8 +341,7 @@ impl SettingsDialog {
                             .checked(st.replace_original)
                             .on_change(move |v, _w, cx| {
                                 s_ro.update(cx, |s, cx| {
-                                    s.replace_original = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.set_replace_original_files(v));
                                     cx.notify();
                                 });
                             }),
@@ -371,8 +358,7 @@ impl SettingsDialog {
                             .checked(st.allow_large_images)
                             .on_change(move |v, _w, cx| {
                                 s_ali.update(cx, |s, cx| {
-                                    s.allow_large_images = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.allow_large_images = v);
                                     cx.notify();
                                 });
                             }),

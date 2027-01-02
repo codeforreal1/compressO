@@ -39,7 +39,7 @@ use crate::core::presets::{
     load_presets, save_presets, PresetsStoreData, STANDARD_PRESET_ID,
 };
 use crate::core::settings::{
-    load_domain_settings, load_ui_preferences, save_domain_settings, save_ui_preferences,
+    load_domain_settings, load_ui_preferences, save_ui_preferences,
     DomainSettings, SaveLocation, StoredWatchedFolder, UiPreferences, WatchedFolderPresetIds,
     DEFAULT_FILE_NAME_TEMPLATE,
 };
@@ -331,8 +331,7 @@ impl SettingsState {
         let history_entries = load_history();
         let login_status = crate::sys::login_item::status();
         i18n::set_language(&ui.language);
-        let max_cores = cpu_thread_count() as f64;
-        Self {
+        let mut state = Self {
             is_open,
             page: SettingsPageId::General,
             has_new_version: false,
@@ -342,95 +341,64 @@ impl SettingsState {
             ui_scale: ui.ui_scale.filter(|v| crate::ui_scale::STEPS.contains(v)),
             tinted_window: ui.window_tint_enabled(),
             tint_opacity: ui.tint_opacity,
-            show_menu_bar_icon: domain.show_menu_bar_icon,
             open_at_login: login_status.enabled,
             open_at_login_needs_approval: login_status.needs_approval,
-            open_in_menu_bar_only: domain.open_in_menu_bar_only,
-            hardware_acceleration: domain.use_hardware_acceleration,
-            retry_target_size_on_cpu: domain.retry_target_size_on_cpu,
-            cpu_thread_limit: domain.cpu_thread_limit.map(|n| n as f64).unwrap_or(max_cores),
-            prevent_sleep: domain.prevent_sleep_while_compressing,
-            keep_screen_on: domain.keep_screen_on_while_compressing,
-            audio_waveforms: domain.enable_audio_waveforms,
-            completion_sound: domain.play_completion_sound,
-            save_location: domain.save_location.as_str().into(),
-            save_folder: domain.save_folder,
-            output_file_name_template: domain.output_file_name_template,
-            preserve_folders: domain.preserve_folder_structure,
-            skip_larger: !domain.save_larger_outputs,
-            replace_original: domain.replace_original_files,
-            confirm_trash: domain.trash_consent == Some(false),
-            allow_large_images: domain.allow_large_images,
-            copy_to_clipboard: domain.copy_output_to_clipboard,
-            copy_batch_to_clipboard: domain.copy_batch_output_to_clipboard,
-            confirm_clear_cache: false,
-            presets_tab: "video".into(),
             presets_store,
-            import_contract_open: false,
-            import_contract_gen: 0,
-            import_contract_errors: Vec::new(),
-            import_contract_warnings: Vec::new(),
-            drop_auto_compress: domain.auto_compress,
-            drop_watch_clipboard: domain.watch_clipboard,
-            drop_video_preset_id: domain.drop_zone_video_preset_id,
-            drop_image_preset_id: domain.drop_zone_image_preset_id,
-            drop_audio_preset_id: domain.drop_zone_audio_preset_id,
-            drop_document_preset_id: domain.drop_zone_document_preset_id,
-            watched_folders: domain.watched_folders,
             cli_status: Some(crate::sys::cli_install::get_cli_install_status()),
-            cli_busy: false,
-            flash_title: None,
-            flash_gen: 0,
-            cli_examples_open: false,
             history_entries: Arc::new(history_entries),
-            confirm_clear_history: false,
-            auto_check_updates: true,
-            update_checking: false,
-            update_has_checked: false,
-            update_phase: UpdatePhase::Idle,
-            available_update: None,
+            ..Self::default()
+        };
+        state.apply_domain(domain);
+        state
+    }
+
+    pub(crate) fn apply_domain(&mut self, domain: DomainSettings) {
+        let max_cores = cpu_thread_count() as f64;
+        self.show_menu_bar_icon = domain.show_menu_bar_icon;
+        self.open_in_menu_bar_only = domain.open_in_menu_bar_only;
+        self.hardware_acceleration = domain.use_hardware_acceleration;
+        self.retry_target_size_on_cpu = domain.retry_target_size_on_cpu;
+        self.cpu_thread_limit = domain.cpu_thread_limit.map(|n| n as f64).unwrap_or(max_cores);
+        self.prevent_sleep = domain.prevent_sleep_while_compressing;
+        self.keep_screen_on = domain.keep_screen_on_while_compressing;
+        self.audio_waveforms = domain.enable_audio_waveforms;
+        self.completion_sound = domain.play_completion_sound;
+        self.save_location = domain.save_location.as_str().into();
+        self.save_folder = domain.save_folder;
+        self.output_file_name_template = domain.output_file_name_template;
+        self.preserve_folders = domain.preserve_folder_structure;
+        self.skip_larger = !domain.save_larger_outputs;
+        self.replace_original = domain.replace_original_files;
+        self.confirm_trash = domain.trash_consent == Some(false);
+        self.allow_large_images = domain.allow_large_images;
+        self.copy_to_clipboard = domain.copy_output_to_clipboard;
+        self.copy_batch_to_clipboard = domain.copy_batch_output_to_clipboard;
+        self.drop_auto_compress = domain.auto_compress;
+        self.drop_watch_clipboard = domain.watch_clipboard;
+        self.drop_video_preset_id = domain.drop_zone_video_preset_id;
+        self.drop_image_preset_id = domain.drop_zone_image_preset_id;
+        self.drop_audio_preset_id = domain.drop_zone_audio_preset_id;
+        self.drop_document_preset_id = domain.drop_zone_document_preset_id;
+        self.watched_folders = domain.watched_folders;
+    }
+
+    // A CLI, MCP or Drop Zone change may still be waiting in the UI event queue.
+    // Only mutate the fields the user actually edited.
+    pub(crate) fn update_domain(&mut self, edit: impl FnOnce(&mut DomainSettings)) {
+        let host = crate::core::host::AppHandle::new();
+        match crate::core::settings::update_with(&host, |settings| {
+            edit(settings);
+            Ok(())
+        }) {
+            Ok((domain, ())) => self.apply_domain(domain),
+            Err(err) => {
+                log::error!("Could not save settings: {err}");
+                self.apply_domain(crate::core::settings::get(&host));
+            }
         }
     }
 
-    pub fn persist_settings(&self) {
-        let max_cores = cpu_thread_count();
-        let limit_usize = (self.cpu_thread_limit.round() as usize).clamp(1, max_cores);
-        let domain = DomainSettings {
-            output_file_name_template: self.output_file_name_template.clone(),
-            save_location: SaveLocation::from_str(&self.save_location),
-            save_folder: self.save_folder.clone(),
-            preserve_folder_structure: self.preserve_folders,
-            save_larger_outputs: !self.skip_larger,
-            replace_original_files: self.replace_original,
-            trash_consent: Some(!self.confirm_trash),
-            allow_large_images: self.allow_large_images,
-            copy_output_to_clipboard: self.copy_to_clipboard,
-            copy_batch_output_to_clipboard: self.copy_batch_to_clipboard,
-            show_menu_bar_icon: self.show_menu_bar_icon,
-            watch_clipboard: self.drop_watch_clipboard,
-            play_completion_sound: self.completion_sound,
-            enable_audio_waveforms: self.audio_waveforms,
-            auto_compress: self.drop_auto_compress,
-            drop_zone_video_preset_id: self.drop_video_preset_id.clone(),
-            drop_zone_image_preset_id: self.drop_image_preset_id.clone(),
-            drop_zone_audio_preset_id: self.drop_audio_preset_id.clone(),
-            drop_zone_document_preset_id: self.drop_document_preset_id.clone(),
-            watched_folders: self.watched_folders.clone(),
-            use_hardware_acceleration: self.hardware_acceleration,
-            cpu_thread_limit: if limit_usize >= max_cores {
-                None
-            } else {
-                Some(limit_usize)
-            },
-            retry_target_size_on_cpu: self.retry_target_size_on_cpu,
-            prevent_sleep_while_compressing: self.prevent_sleep,
-            keep_screen_on_while_compressing: self.keep_screen_on,
-            open_in_menu_bar_only: self.open_in_menu_bar_only,
-            open_at_login: self.open_at_login,
-            ..DomainSettings::default()
-        };
-        let _ = save_domain_settings(&domain);
-
+    pub(crate) fn persist_appearance(&self) {
         let prev_ui = load_ui_preferences();
         let mut ui = UiPreferences {
             language: self.language.to_string(),
@@ -443,29 +411,9 @@ impl SettingsState {
             show_edits: prev_ui.show_edits,
         };
         ui.set_theme_preference(self.theme_pref);
-        let _ = save_ui_preferences(&ui);
-        self.sync_backend_runtime();
-    }
-
-    /// Pushes live runtime settings to backend atomics and OS services.
-    pub fn sync_backend_runtime(&self) {
-        let max_cores = cpu_thread_count();
-        let limit_usize = (self.cpu_thread_limit.round() as usize).clamp(1, max_cores);
-        let cpu_limit_val = if limit_usize >= max_cores {
-            0
-        } else {
-            limit_usize
-        };
-        crate::core::cpu_limit::set_thread_limit(cpu_limit_val);
-        crate::core::hardware_encoder::set_enabled(self.hardware_acceleration);
-        crate::sys::keep_awake::set_settings(self.prevent_sleep, self.keep_screen_on);
-
-        let host_app = crate::core::host::AppHandle::new();
-        crate::core::drop_queue::sync_auto_compress_from_core(&host_app);
-        crate::sys::clipboard_watch::set_enabled(&host_app, self.drop_watch_clipboard);
-        crate::sys::watch_folders::sync_from_core(&host_app);
-        let domain = crate::core::settings::get(&host_app);
-        crate::sys::cli_settings::patch_from_domain_settings(&host_app, &domain);
+        if let Err(err) = save_ui_preferences(&ui) {
+            log::error!("Could not save appearance: {err}");
+        }
     }
 
     pub fn persist_presets(&self) {
@@ -968,7 +916,7 @@ impl RenderOnce for SettingsDialog {
             |window, cx| {
                 InputState::new(window, cx)
                     .placeholder(t_or("settings.output.saving.prefix.placeholder", "Keep original name"))
-                    .default_value(initial_template)
+                    .default_value(initial_template.clone())
             },
         );
         let history_search_input = window.use_keyed_state(
@@ -985,13 +933,23 @@ impl RenderOnce for SettingsDialog {
             |window, cx| InputState::new(window, cx).default_value(i18n::t("presets.standard")),
         );
 
-        // Persist template edits whenever the input value diverges from stored state
-        let cur_tpl = template_input.read(cx).value().to_string();
-        if cur_tpl != st.output_file_name_template {
-            self.state.update(cx, |s, _cx| {
-                s.output_file_name_template = cur_tpl;
-                s.persist_settings();
-            });
+        // Distinguish typing from a template changed by another settings client.
+        let synced_template = window.use_keyed_state(
+            ElementId::Name("settings-template-synced".into()),
+            cx,
+            |_, _| initial_template.clone(),
+        );
+        let typed = template_input.read(cx).value().to_string();
+        if typed != *synced_template.read(cx) {
+            synced_template.update(cx, |value, _| *value = typed.clone());
+            if typed != initial_template {
+                self.state.update(cx, |s, _| {
+                    s.update_domain(|d| d.output_file_name_template = typed);
+                });
+            }
+        } else if typed != initial_template {
+            synced_template.update(cx, |value, _| *value = initial_template.clone());
+            template_input.update(cx, |input, cx| input.set_value(initial_template, window, cx));
         }
 
         let search_query = search_input.read(cx).value().to_string();

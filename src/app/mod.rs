@@ -442,7 +442,6 @@ impl CompressoApp {
                 ThemeMode::Light
             },
         );
-        loaded.sync_backend_runtime();
 
         let settings_state = cx.new(|_cx| loaded);
         cx.observe(&settings_state, |_, _, cx| cx.notify()).detach();
@@ -480,11 +479,7 @@ impl CompressoApp {
                     app.settings_state.update(cx, |state, cx| {
                         state.presets_store = crate::core::presets::get(&host);
                         let domain = crate::core::settings::get(&host);
-                        state.watched_folders = domain.watched_folders;
-                        state.drop_document_preset_id = domain.drop_zone_document_preset_id;
-                        state.drop_video_preset_id = domain.drop_zone_video_preset_id;
-                        state.drop_image_preset_id = domain.drop_zone_image_preset_id;
-                        state.drop_audio_preset_id = domain.drop_zone_audio_preset_id;
+                        state.apply_domain(domain);
                         cx.notify();
                     });
                 }).is_err() {
@@ -4967,13 +4962,8 @@ impl CompressoApp {
                                                     cfg.external_audio_tracks.clear();
                                                 }
                                             }
-                                            MediaKind::Image if app.image_config.enable_watermark => {
-                                                first.image_config = app.image_config.clone();
-                                                first.is_config_dirty = true;
-                                                app.image_config.enable_watermark = false;
-                                                app.image_config.watermark = None;
-                                            }
-                                            _ => {}
+                                            MediaKind::Image => first.retain_image_edits(&mut app.image_config),
+                                            MediaKind::Document => first.retain_document_edits(&mut app.document_config),
                                         }
                                     }
                                 }
@@ -5626,8 +5616,7 @@ impl Render for CompressoApp {
                     let enable = matches!(reply.await, Ok(1));
                     let _ = this.update(cx, |app, cx| {
                         app.settings_state.update(cx, |state, cx| {
-                            state.replace_original = enable;
-                            state.persist_settings();
+                            state.update_domain(|d| d.set_replace_original_files(enable));
                             cx.notify();
                         });
                     });
@@ -6272,8 +6261,7 @@ impl Render for CompressoApp {
                                                 };
                                                 if st.allow_always {
                                                     this.settings_state.update(cx, |s, cx| {
-                                                        s.allow_large_images = true;
-                                                        s.persist_settings();
+                                                        s.update_domain(|d| d.allow_large_images = true);
                                                         cx.notify();
                                                     });
                                                 }
@@ -6739,6 +6727,7 @@ pub fn run() {
             crate::sys::clipboard_watch::init(&host_app);
             #[cfg(target_os = "linux")]
             crate::sys::clipboard_watch::linux::init(cx);
+            crate::core::settings::init_runtime(&host_app);
             crate::sys::cli_server::start(&host_app);
 
             std::mem::forget(cx.on_app_quit(|_cx| async {

@@ -4245,6 +4245,7 @@ impl CompressoApp {
             move |v, _w, cx| {
                 dates_app.update(cx, |this, cx| {
                     this.document_config.strip_file_dates = v;
+                    this.after_document_config_change(cx);
                     cx.notify();
                 });
             },

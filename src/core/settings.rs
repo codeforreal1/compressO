@@ -101,6 +101,13 @@ pub struct DomainSettings {
     pub open_at_login: bool,
 }
 
+impl DomainSettings {
+    pub fn set_replace_original_files(&mut self, enabled: bool) {
+        self.replace_original_files = enabled;
+        self.trash_consent = Some(true);
+    }
+}
+
 impl Default for DomainSettings {
     fn default() -> Self {
         Self {
@@ -275,6 +282,10 @@ pub const WRITABLE_SETTING_KEYS: &[&str] = &[
     "openInMenuBarOnly",
 ];
 
+// Desktop, Drop Zone and CLI/MCP requests share this process. Hold the lock
+// through runtime synchronization so older updates cannot finish out of order.
+static SETTINGS_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn save_for_host(
     app_handle: &crate::core::host::AppHandle,
     settings: &DomainSettings,
@@ -289,6 +300,20 @@ fn save_for_host(
     let text = serde_json::to_string_pretty(&envelope)
         .map_err(|e| format!("serialize settings failed: {e}"))?;
     write_atomically(&path, &text)?;
+    sync_runtime(app_handle, settings);
+    let _ = app_handle.emit(
+        crate::core::domain::CustomEvents::CoreSettingsChanged.as_ref(),
+        settings,
+    );
+    Ok(())
+}
+
+pub fn init_runtime(host: &crate::core::host::AppHandle) {
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    sync_runtime(host, &get(host));
+}
+
+fn sync_runtime(app_handle: &crate::core::host::AppHandle, settings: &DomainSettings) {
     crate::core::cpu_limit::set_thread_limit(settings.cpu_thread_limit.unwrap_or(0));
     crate::core::hardware_encoder::set_enabled(settings.use_hardware_acceleration);
     crate::sys::keep_awake::set_settings(
@@ -297,14 +322,8 @@ fn save_for_host(
     );
     crate::core::drop_queue::sync_auto_compress_from_core(app_handle);
     crate::sys::watch_folders::sync_from_core(app_handle);
-    #[cfg(target_os = "linux")]
-    crate::sys::clipboard_watch::set_enabled(app_handle, settings.watch_clipboard);
+    crate::sys::clipboard_watch::sync(app_handle, settings);
     crate::sys::cli_settings::patch_from_domain_settings(app_handle, settings);
-    let _ = app_handle.emit(
-        crate::core::domain::CustomEvents::CoreSettingsChanged.as_ref(),
-        settings,
-    );
-    Ok(())
 }
 
 /// Mutates domain settings atomically inside Rust (e.g. watched folder edits from CLI/MCP).
@@ -315,6 +334,7 @@ pub fn update_with<F, R>(
 where
     F: FnOnce(&mut DomainSettings) -> Result<R, String>,
 {
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut draft = get(app_handle);
     let res = f(&mut draft)?;
     save_for_host(app_handle, &draft)?;
@@ -371,6 +391,7 @@ pub fn patch_from_json(
             String::from("Provide at least one setting to update."),
         ));
     }
+    let _guard = SETTINGS_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut draft = get(app_handle);
     let presets_snapshot = crate::core::presets::get(app_handle);
     for (key, value) in obj {
@@ -412,10 +433,7 @@ pub fn patch_from_json(
             }
             "preserveFolderStructure" => draft.preserve_folder_structure = require_bool(key, value)?,
             "saveLargerOutputs" => draft.save_larger_outputs = require_bool(key, value)?,
-            "replaceOriginalFiles" => {
-                draft.replace_original_files = require_bool(key, value)?;
-                draft.trash_consent = Some(true);
-            }
+            "replaceOriginalFiles" => draft.set_replace_original_files(require_bool(key, value)?),
             "copyOutputToClipboard" => draft.copy_output_to_clipboard = require_bool(key, value)?,
             "copyBatchOutputToClipboard" => draft.copy_batch_output_to_clipboard = require_bool(key, value)?,
             "showMenuBarIcon" => draft.show_menu_bar_icon = require_bool(key, value)?,
@@ -498,17 +516,6 @@ pub fn read_key(
             ),
         )
     })
-}
-
-pub fn save_domain_settings(settings: &DomainSettings) -> Result<(), String> {
-    let path = settings_path().ok_or_else(|| "app_data_dir unavailable".to_string())?;
-    let envelope = SettingsEnvelope {
-        schema_version: SCHEMA_VERSION,
-        settings: settings.clone(),
-    };
-    let text = serde_json::to_string_pretty(&envelope)
-        .map_err(|e| format!("serialize settings failed: {e}"))?;
-    write_atomically(&path, &text)
 }
 
 pub fn load_ui_preferences() -> UiPreferences {

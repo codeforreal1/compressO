@@ -16,6 +16,13 @@ Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 - [ ] **Video preview — Right-clicking to copy a frame fails.** The app shows “Failed to copy frame to clipboard”.
   - Reproduce during playback and while paused. Check frame capture, image decoding and clipboard writing separately. Verify that pasting into an image editor inserts the selected frame.
 
+## 5.0.0-beta.3 settings audit
+
+- [x] **Settings safety.** Desktop edits update only the selected preference. Verified on macOS that CLI changes to Trash, CPU, hardware acceleration and file naming survive desktop edits. Regression tests cover writes before the desktop receives a settings change.
+- [x] **Batch settings.** Verified lossless PNG pixels, WAV speed and title, and original modification dates on two PNGs, two WAVs and two PDFs. Checked history and repeated the mixed batch after Reconfigure. Tests cover customized cards and switching from one file to a batch.
+- [x] **Clipboard output.** Verified on macOS that turning automatic copying off and back on preserves an opt-out from copying batch outputs.
+- [~] **Drop Zone clipboard monitoring.** Hiding the icon suspends monitoring while preserving the preference. Automated tests cover hidden copies and changes during a read. Verify with a disposable system clipboard on macOS, Windows and supported Linux desktops. Check startup with the icon hidden, hide and show it during monitoring, and confirm only new copies are staged or queued.
+
 ## 5.0.0-beta.2 fixes
 
 - [~] **P0 — Copy compressed media on macOS.** Single files, batch cards, clips, document pages and Drop Zone now use a shared file writer. Watched folders and CLI jobs skip automatic copying. The macOS pasteboard test verified single and multiple files, missing-file handling and the change count used to ignore our own writes.

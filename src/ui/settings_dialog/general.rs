@@ -51,7 +51,7 @@ impl SettingsDialog {
                             let percent = value.parse::<u16>().ok().filter(|v| crate::ui_scale::STEPS.contains(v));
                             s_scale.update(cx, |s, cx| {
                                 s.ui_scale = percent;
-                                s.persist_settings();
+                                s.persist_appearance();
                                 cx.notify();
                             });
                             crate::ui_scale::apply(percent, window, cx);
@@ -71,7 +71,7 @@ impl SettingsDialog {
                             cx.set_menus(crate::app::build_native_menus());
                             s_lang.update(cx, |s, cx| {
                                 s.language = v;
-                                s.persist_settings();
+                                s.persist_appearance();
                                 cx.notify();
                             });
                         }),
@@ -96,7 +96,7 @@ impl SettingsDialog {
                     };
                     s_theme.update(cx, |s, cx| {
                         s.theme_pref = pref;
-                        s.persist_settings();
+                        s.persist_appearance();
                         cx.notify();
                     });
                     crate::theme::apply_mode(
@@ -123,7 +123,7 @@ impl SettingsDialog {
                 ColorPicker::new("set-gen-accent", st.accent_rgb).on_change(move |rgb_v, w, cx| {
                     s_acc.update(cx, |s, cx| {
                         s.accent_rgb = rgb_v;
-                        s.persist_settings();
+                        s.persist_appearance();
                         cx.notify();
                     });
                     UiAccent::set(cx, rgb_v);
@@ -157,7 +157,7 @@ impl SettingsDialog {
                             crate::theme::set_window_tint(cx, is_dark, v);
                             s_tint.update(cx, |s, cx| {
                                 s.tinted_window = v;
-                                s.persist_settings();
+                                s.persist_appearance();
                                 cx.notify();
                             });
                         }),
@@ -183,7 +183,7 @@ impl SettingsDialog {
                                 .on_change(move |v, _w, cx| {
                                     s_op.update(cx, |s, cx| {
                                         s.tint_opacity = v;
-                                        s.persist_settings();
+                                        s.persist_appearance();
                                         cx.notify();
                                     });
                                 }),
@@ -217,7 +217,7 @@ impl SettingsDialog {
                             let status = crate::sys::login_item::status();
                             s.open_at_login = status.enabled;
                             s.open_at_login_needs_approval = status.needs_approval;
-                            s.persist_settings();
+                            s.update_domain(|d| d.open_at_login = status.enabled);
                             cx.notify();
                         });
                     }),
@@ -270,8 +270,7 @@ impl SettingsDialog {
                         .disabled(!st.show_menu_bar_icon)
                         .on_change(move |v, _w, cx| {
                             s_login_tray.update(cx, |s, cx| {
-                                s.open_in_menu_bar_only = v;
-                                s.persist_settings();
+                                s.update_domain(|d| d.open_in_menu_bar_only = v);
                                 cx.notify();
                             });
                         }),
@@ -296,8 +295,7 @@ impl SettingsDialog {
                         .checked(st.hardware_acceleration)
                         .on_change(move |v, _w, cx| {
                             s_hw.update(cx, |s, cx| {
-                                s.hardware_acceleration = v;
-                                s.persist_settings();
+                                s.update_domain(|d| d.use_hardware_acceleration = v);
                                 cx.notify();
                             });
                         }),
@@ -320,8 +318,7 @@ impl SettingsDialog {
                             .checked(st.retry_target_size_on_cpu)
                             .on_change(move |v, _w, cx| {
                                 s_retry.update(cx, |s, cx| {
-                                    s.retry_target_size_on_cpu = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.retry_target_size_on_cpu = v);
                                     cx.notify();
                                 });
                             }),
@@ -355,8 +352,8 @@ impl SettingsDialog {
                         .value_text(cpu_label)
                         .on_change(move |v, _w, cx| {
                             s_cpu.update(cx, |s, cx| {
-                                s.cpu_thread_limit = v;
-                                s.persist_settings();
+                                let limit = (v.round() as usize).clamp(1, max_i);
+                                s.update_domain(|d| d.cpu_thread_limit = (limit < max_i).then_some(limit));
                                 cx.notify();
                             });
                         })
@@ -380,8 +377,7 @@ impl SettingsDialog {
                     .checked(st.prevent_sleep)
                     .on_change(move |v, _w, cx| {
                         s_sleep.update(cx, |s, cx| {
-                            s.prevent_sleep = v;
-                            s.persist_settings();
+                            s.update_domain(|d| d.prevent_sleep_while_compressing = v);
                             cx.notify();
                         });
                     }),
@@ -401,8 +397,7 @@ impl SettingsDialog {
                         .checked(st.keep_screen_on)
                         .on_change(move |v, _w, cx| {
                             s_screen.update(cx, |s, cx| {
-                                s.keep_screen_on = v;
-                                s.persist_settings();
+                                s.update_domain(|d| d.keep_screen_on_while_compressing = v);
                                 cx.notify();
                             });
                         }),
@@ -446,9 +441,7 @@ impl SettingsDialog {
                         .checked(st.show_menu_bar_icon)
                         .on_change(move |v, _w, cx| {
                             s_tray.update(cx, |s, cx| {
-                                s.show_menu_bar_icon = v;
-                                s.persist_settings();
-                                crate::app::tray_window::sync_menu_bar_icon(v, cx);
+                                s.update_domain(|d| d.show_menu_bar_icon = v);
                                 cx.notify();
                             });
                         }),
@@ -489,8 +482,7 @@ impl SettingsDialog {
                             .checked(st.audio_waveforms)
                             .on_change(move |v, _w, cx| {
                                 s_wave.update(cx, |s, cx| {
-                                    s.audio_waveforms = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.enable_audio_waveforms = v);
                                     cx.notify();
                                 });
                             }),
@@ -507,8 +499,7 @@ impl SettingsDialog {
                             .checked(st.completion_sound)
                             .on_change(move |v, _w, cx| {
                                 s_sound.update(cx, |s, cx| {
-                                    s.completion_sound = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.play_completion_sound = v);
                                     cx.notify();
                                 });
                                 if v {

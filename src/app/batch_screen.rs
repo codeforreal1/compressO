@@ -125,6 +125,43 @@ pub struct BatchItemState {
     pub replaced_original: bool,
 }
 
+// When Add more turns a single file into a batch, keep controls that only
+// exist in the individual editor out of the new shared settings.
+impl BatchItemState {
+    pub(super) fn retain_image_edits(&mut self, shared: &mut ImageUiConfig) {
+        if shared.enable_watermark || shared.enable_dimensions || shared.enable_transform {
+            self.image_config = shared.clone();
+            self.is_config_dirty = true;
+        }
+        shared.enable_watermark = false;
+        shared.watermark = None;
+        shared.enable_dimensions = false;
+        shared.dimensions = None;
+        shared.enable_transform = false;
+        shared.rotate_deg = 0;
+        shared.flip_h = false;
+        shared.flip_v = false;
+        shared.straighten = 0.0;
+        shared.crop = None;
+        shared.crop_aspect = None;
+    }
+
+    pub(super) fn retain_document_edits(&mut self, shared: &mut DocumentUiConfig) {
+        let meta = &shared.metadata;
+        if shared.should_select_pages || meta.title.is_some() || meta.author.is_some()
+            || meta.subject.is_some() || meta.keywords.is_some()
+        {
+            self.document_config = shared.clone();
+            self.is_config_dirty = true;
+        }
+        shared.metadata = Default::default();
+        shared.should_select_pages = false;
+        shared.selected_pages = None;
+        shared.page_order = None;
+        shared.page_rotations = None;
+    }
+}
+
 impl Default for BatchItemState {
     fn default() -> Self {
         Self {
@@ -309,18 +346,26 @@ impl BatchState {
         }
     }
 
-    // The shared video panel edits the live config. Snapshot it before consuming
-    // item configs, even when no preset or resolution change fired a sync.
-    fn sync_video_panel(&mut self, media: &[ProbedMedia], live: &VideoUiConfig) {
+    // Audio edits common_audio_config directly. The other panels reuse the
+    // single-file editors, so snapshot them before consuming any card settings.
+    fn sync_panels(
+        &mut self,
+        media: &[ProbedMedia],
+        video: &VideoUiConfig,
+        image: &ImageUiConfig,
+        document: &DocumentUiConfig,
+    ) {
         if self.selected_media_index.is_some() || self.is_process_completed {
             return;
         }
-        self.common_video_config = live.clone();
-        self.normalize_to_non_dirty(media.iter().filter(|m| m.kind == MediaKind::Video));
+        self.common_video_config = video.clone();
+        self.common_image_config = image.clone();
+        self.common_document_config = document.clone();
+        self.normalize_to_non_dirty(media);
     }
 
-    /// Propagate common batch configs to every non-customized (`!is_config_dirty`) item.
-    pub fn normalize_to_non_dirty<'a>(&mut self, media: impl IntoIterator<Item = &'a ProbedMedia>) {
+    /// Propagate common batch configs to every non-customized item.
+    pub fn normalize_to_non_dirty(&mut self, media: &[ProbedMedia]) {
         for m in media {
             if let Some(item) = self.items.get_mut(&m.id) {
                 if item.is_config_dirty {
@@ -418,17 +463,13 @@ impl CompressoApp {
             .into_any_element()
     }
 
-    /// Sync the live `self.video_config` / `self.image_config` (used by the
-    /// reused single-mode settings panels) into `batch.common_*` and propagate
-    /// to non-dirty items.
     pub(super) fn sync_batch_common_from_live(&mut self) {
-        if self.batch.selected_media_index.is_some() {
-            return;
-        }
-        self.batch.common_video_config = self.video_config.clone();
-        self.batch.common_image_config = self.image_config.clone();
-        self.batch.common_document_config = self.document_config.clone();
-        self.batch.normalize_to_non_dirty(&self.media);
+        self.batch.sync_panels(
+            &self.media,
+            &self.video_config,
+            &self.image_config,
+            &self.document_config,
+        );
     }
 
     /// Enter Customize-One mode for `media[index]` from the batch grid.
@@ -442,7 +483,7 @@ impl CompressoApp {
         if self.batch.items.len() != self.media.len() {
             self.batch.sync_items(&self.media);
         }
-        self.batch.sync_video_panel(&self.media, &self.video_config);
+        self.sync_batch_common_from_live();
         if let Some(item) = self.batch.items.get(&media.id).cloned() {
             if self.batch.is_process_completed && item.is_failed {
                 return;
@@ -691,7 +732,7 @@ impl CompressoApp {
         let removed = self.media.remove(index);
         self.batch.items.remove(&removed.id);
         self.batch.sync_items(&self.media);
-        self.batch.sync_video_panel(&self.media, &self.video_config);
+        self.sync_batch_common_from_live();
 
         if self.media.len() == 1 {
             let last = self.media[0].clone();
@@ -896,7 +937,7 @@ impl CompressoApp {
         if self.batch.items.len() != self.media.len() {
             self.batch.sync_items(&self.media);
         }
-        self.batch.sync_video_panel(&self.media, &self.video_config);
+        self.sync_batch_common_from_live();
         let merge_requested = self.document_config.merge_pdfs && self.batch_outputs_are_pdfs();
         for m in self.media.iter().filter(|m| m.kind == MediaKind::Document) {
             let count = m.document_info.as_ref().map_or(0, |info| info.page_count);
@@ -4223,6 +4264,91 @@ mod compression_regression {
     use super::*;
 
     #[test]
+    fn expanding_a_single_file_keeps_edits_on_the_original_card() {
+        let mut card = BatchItemState::default();
+        let mut image = ImageUiConfig {
+            enable_dimensions: true,
+            dimensions: Some((640, 480)),
+            enable_transform: true,
+            rotate_deg: 90,
+            ..Default::default()
+        };
+        card.retain_image_edits(&mut image);
+        assert!(card.is_config_dirty);
+        assert_eq!(card.image_config.dimensions, Some((640, 480)));
+        assert_eq!(card.image_config.rotate_deg, 90);
+        assert!(!image.enable_dimensions && !image.enable_transform);
+        assert_eq!(image.dimensions, None);
+        assert_eq!(image.rotate_deg, 0);
+
+        let mut card = BatchItemState::default();
+        let mut document = DocumentUiConfig {
+            should_select_pages: true,
+            selected_pages: Some(vec![2]),
+            strip_file_dates: false,
+            ..Default::default()
+        };
+        document.metadata.title = Some("Only this PDF".into());
+        card.retain_document_edits(&mut document);
+        assert!(card.is_config_dirty);
+        assert_eq!(card.document_config.selected_pages, Some(vec![2]));
+        assert_eq!(card.document_config.metadata.title.as_deref(), Some("Only this PDF"));
+        assert!(document.metadata.title.is_none() && document.selected_pages.is_none());
+        assert!(!document.should_select_pages && !document.strip_file_dates);
+    }
+
+    #[test]
+    fn mixed_batch_uses_final_panel_edits_and_preserves_customized_cards() {
+        let media = ["a.wav", "a.png", "a.pdf", "custom.png", "custom.pdf", "custom.wav"]
+            .map(|id| {
+                let mut media = ProbedMedia::output_stub(id.into(), 0, MediaKind::Video);
+                media.id = id.into();
+                media
+            });
+        let mut batch = BatchState::default();
+        batch.sync_items(&media);
+        for m in &media[3..] {
+            batch.items.get_mut(&m.id).unwrap().is_config_dirty = true;
+        }
+        batch.common_audio_config.enable_speed = true;
+        batch.common_audio_config.speed = 2.02;
+        batch.common_audio_config.keep_metadata = true;
+        batch.common_audio_config.strip_file_dates = false;
+        let mut image = ImageUiConfig {
+            lossless: true,
+            strip_metadata: false,
+            strip_file_dates: false,
+            ..Default::default()
+        };
+        let mut document = DocumentUiConfig::default();
+        let video = VideoUiConfig::default();
+        batch.sync_panels(&media, &video, &image, &document);
+        document.strip_file_dates = false;
+        batch.sync_panels(&media, &video, &image, &document);
+        let audio = &batch.items["a.wav"].video_config;
+        assert!(audio.enable_speed && audio.keep_metadata && !audio.strip_file_dates);
+        assert_eq!(audio.speed, 2.02);
+        let png = &batch.items["a.png"].image_config;
+        assert!(png.lossless && !png.strip_metadata && !png.strip_file_dates);
+        assert!(!batch.items["a.pdf"].document_config.strip_file_dates);
+        assert!(batch.items["custom.pdf"].document_config.strip_file_dates);
+        assert!(!batch.items["custom.png"].image_config.lossless);
+        assert!(!batch.items["custom.wav"].video_config.enable_speed);
+
+        image.lossless = false;
+        batch.selected_media_index = Some(3);
+        batch.sync_panels(&media, &video, &image, &document);
+        assert!(batch.items["a.png"].image_config.lossless);
+        batch.selected_media_index = None;
+        batch.is_process_completed = true;
+        batch.sync_panels(&media, &video, &image, &document);
+        assert!(batch.items["a.png"].image_config.lossless);
+        batch.is_process_completed = false;
+        batch.sync_panels(&media, &video, &image, &document);
+        assert!(!batch.items["a.png"].image_config.lossless);
+    }
+
+    #[test]
     fn batch_panel_target_reaches_existing_cards_except_customized_items() {
         let media = ["first", "second", "custom"].map(|id| {
             let mut m = ProbedMedia::output_stub(format!("{id}.mov").into(), 0, MediaKind::Video);
@@ -4240,7 +4366,7 @@ mod compression_regression {
             quality: 9,
             ..Default::default()
         };
-        batch.sync_video_panel(&media, &panel);
+        batch.sync_panels(&media, &panel, &ImageUiConfig::default(), &DocumentUiConfig::default());
         for id in ["first", "second"] {
             let cfg = &batch.items[id].video_config;
             assert_eq!(cfg.mode, "targetSize");
@@ -4249,7 +4375,7 @@ mod compression_regression {
         assert_eq!(batch.items["custom"].video_config.mode, "quality");
         assert_eq!(batch.items["custom"].video_config.quality, 91);
         panel.mode = "quality".into();
-        batch.sync_video_panel(&media, &panel);
+        batch.sync_panels(&media, &panel, &ImageUiConfig::default(), &DocumentUiConfig::default());
         assert_eq!(batch.items["first"].video_config.mode, "quality");
         assert_eq!(batch.items["first"].video_config.quality, 9);
     }

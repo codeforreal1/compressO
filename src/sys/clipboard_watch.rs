@@ -12,19 +12,23 @@ pub fn supported() -> bool {
     true
 }
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
 #[cfg(not(target_os = "linux"))]
 use std::{
-    sync::{atomic::AtomicIsize, Mutex},
+    sync::{
+        atomic::{AtomicIsize, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
+use tokio::sync::watch;
 
 #[cfg(not(target_os = "linux"))]
 use clipboard_rs::ClipboardContext;
 
 use crate::core::host::AppHandle;
 
-static IS_ENABLED: AtomicBool = AtomicBool::new(false);
+static REQUESTED: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(false).0);
 #[cfg(not(target_os = "linux"))]
 static HANDLED_CHANGE_COUNT: AtomicIsize = AtomicIsize::new(-1);
 
@@ -52,22 +56,26 @@ fn pasteboard_change_count() -> isize {
 }
 
 pub fn is_enabled() -> bool {
-    supported() && IS_ENABLED.load(Ordering::SeqCst)
+    supported() && *REQUESTED.borrow()
 }
 
-pub fn set_enabled(app_handle: &AppHandle, enabled: bool) {
-    #[cfg(target_os = "linux")]
-    let enabled = enabled && crate::core::settings::get(app_handle).show_menu_bar_icon;
-    let was_enabled = IS_ENABLED.swap(enabled, Ordering::SeqCst);
+fn should_watch(settings: &crate::core::settings::DomainSettings) -> bool {
+    settings.show_menu_bar_icon && settings.watch_clipboard
+}
+
+// Called under the settings write lock. Preserve the user's preference while
+// hidden and start a fresh session (no replay of hidden copies) on resume.
+pub fn sync(app_handle: &AppHandle, settings: &crate::core::settings::DomainSettings) {
+    let enabled = should_watch(settings);
+    if enabled == *REQUESTED.borrow() {
+        return;
+    }
     #[cfg(not(target_os = "linux"))]
-    if enabled && !was_enabled {
+    if enabled {
         HANDLED_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
     }
-    if enabled != was_enabled {
-        #[cfg(target_os = "linux")]
-        linux::request(enabled);
-        let _ = app_handle.emit(CLIPBOARD_WATCH_EVENT, enabled);
-    }
+    REQUESTED.send_replace(enabled);
+    let _ = app_handle.emit(CLIPBOARD_WATCH_EVENT, enabled);
 }
 
 // Keep the watcher from reading our own output between a pasteboard write
@@ -115,42 +123,117 @@ pub fn read_clipboard_media(app_handle: &AppHandle) -> Vec<String> {
 }
 
 #[cfg(not(target_os = "linux"))]
+fn poll_change(
+    requested: &watch::Receiver<bool>,
+    handled: &AtomicIsize,
+    count: impl Fn() -> isize,
+    read: impl FnOnce() -> Vec<String>,
+) -> Option<Vec<String>> {
+    let guard = CLIPBOARD_WRITE.try_lock().ok()?;
+    if !*requested.borrow() || requested.has_changed().unwrap_or(true) {
+        return None;
+    }
+    let change = count();
+    if handled.swap(change, Ordering::SeqCst) == change {
+        return None;
+    }
+    drop(guard);
+    let paths = read();
+    // Even an off/on cycle invalidates a read that was in flight.
+    if paths.is_empty() || requested.has_changed().unwrap_or(true) || count() != change {
+        return None;
+    }
+    Some(paths)
+}
+
+#[cfg(not(target_os = "linux"))]
 pub fn init(app_handle: &AppHandle) {
     let app_handle = app_handle.clone();
+    let mut requested = REQUESTED.subscribe();
     std::thread::spawn(move || loop {
+        if !*requested.borrow_and_update() {
+            if crate::core::host::runtime()
+                .block_on(requested.changed())
+                .is_err()
+            {
+                break;
+            }
+            continue;
+        }
         std::thread::sleep(POLL_INTERVAL);
-        if !IS_ENABLED.load(Ordering::SeqCst) {
-            continue;
-        }
-        let Ok(guard) = CLIPBOARD_WRITE.try_lock() else {
-            continue;
+        let poll = || {
+            poll_change(
+                &requested,
+                &HANDLED_CHANGE_COUNT,
+                pasteboard_change_count,
+                || read_clipboard_media(&app_handle),
+            )
         };
-        let change_count = pasteboard_change_count();
-        if HANDLED_CHANGE_COUNT.swap(change_count, Ordering::SeqCst) == change_count {
-            continue;
-        }
-        drop(guard);
-        let paths = read_clipboard_media(&app_handle);
-        if change_count != pasteboard_change_count() {
-            continue;
-        }
-        if paths.is_empty() {
-            continue;
-        }
-        log::info!(
-            "[clipboard-watch] Copied {} media: {:?}",
-            paths.len(),
-            paths
-        );
-        if crate::core::drop_queue::is_auto_compress_enabled() {
-            crate::core::drop_queue::add_to_queue(&app_handle, paths, |p| {
-                let path = std::path::Path::new(p);
-                path.is_dir() || crate::core::probe::is_supported_media(path)
-            });
-        } else {
-            crate::app::tray_window::add_staged_files(paths);
+        // The polling thread has no AppKit run loop to drain temporary objects.
+        #[cfg(target_os = "macos")]
+        let paths = objc::rc::autoreleasepool(poll);
+        #[cfg(windows)]
+        let paths = poll();
+        if let Some(paths) = paths {
+            crate::app::tray_window::ingest_drop_zone_paths(paths);
         }
     });
+}
+
+#[test]
+fn tray_visibility_gates_watching_without_changing_the_preference() {
+    for show_menu_bar_icon in [true, false] {
+        for watch_clipboard in [true, false] {
+            let settings = crate::core::settings::DomainSettings {
+                show_menu_bar_icon,
+                watch_clipboard,
+                ..Default::default()
+            };
+            assert_eq!(
+                should_watch(&settings),
+                watch_clipboard && show_menu_bar_icon
+            );
+        }
+    }
+}
+
+#[cfg(all(test, not(target_os = "linux")))]
+#[test]
+fn clipboard_poll_skips_hidden_copies_and_invalidates_in_flight_reads() {
+    let (tx, mut rx) = watch::channel(false);
+    let handled = AtomicIsize::new(1);
+    let unread = || panic!("unexpected clipboard read");
+    assert_eq!(
+        poll_change(&rx, &handled, || panic!("hidden"), unread),
+        None
+    );
+
+    // Start at the current pasteboard count, including copies made while hidden.
+    handled.store(2, Ordering::SeqCst);
+    tx.send_replace(true);
+    rx.borrow_and_update();
+    assert_eq!(poll_change(&rx, &handled, || 2, unread), None);
+    let paths = || vec!["new.png".to_owned()];
+    assert_eq!(poll_change(&rx, &handled, || 3, paths), Some(paths()));
+    assert_eq!(poll_change(&rx, &handled, || 3, unread), None);
+    assert_eq!(
+        poll_change(
+            &rx,
+            &handled,
+            || 4,
+            || {
+                tx.send_replace(false);
+                tx.send_replace(true);
+                paths()
+            }
+        ),
+        None
+    );
+    tx.send_replace(false);
+    assert_eq!(
+        poll_change(&rx, &handled, || panic!("hidden"), unread),
+        None
+    );
 }
 
 #[cfg(all(test, target_os = "macos"))]

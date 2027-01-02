@@ -61,8 +61,7 @@ impl SettingsDialog {
                             .disabled(!can_auto)
                             .on_change(move |v, _w, cx| {
                                 s_auto.update(cx, |s, cx| {
-                                    s.drop_auto_compress = v;
-                                    s.persist_settings();
+                                    s.update_domain(|d| d.auto_compress = v);
                                     cx.notify();
                                 });
                             }),
@@ -83,8 +82,7 @@ impl SettingsDialog {
                                     .selected_value(st.drop_video_preset_id.clone())
                                     .on_change(move |v, _w, cx| {
                                         s_vid.update(cx, |s, cx| {
-                                            s.drop_video_preset_id = v.to_string();
-                                            s.persist_settings();
+                                            s.update_domain(|d| d.drop_zone_video_preset_id = v.to_string());
                                             cx.notify();
                                         });
                                     }),
@@ -98,8 +96,7 @@ impl SettingsDialog {
                                     .selected_value(st.drop_image_preset_id.clone())
                                     .on_change(move |v, _w, cx| {
                                         s_img.update(cx, |s, cx| {
-                                            s.drop_image_preset_id = v.to_string();
-                                            s.persist_settings();
+                                            s.update_domain(|d| d.drop_zone_image_preset_id = v.to_string());
                                             cx.notify();
                                         });
                                     }),
@@ -113,8 +110,7 @@ impl SettingsDialog {
                                     .selected_value(st.drop_audio_preset_id.clone())
                                     .on_change(move |v, _w, cx| {
                                         s_aud.update(cx, |s, cx| {
-                                            s.drop_audio_preset_id = v.to_string();
-                                            s.persist_settings();
+                                            s.update_domain(|d| d.drop_zone_audio_preset_id = v.to_string());
                                             cx.notify();
                                         });
                                     }),
@@ -128,8 +124,7 @@ impl SettingsDialog {
                                     .selected_value(st.drop_document_preset_id.clone())
                                     .on_change(move |v, _w, cx| {
                                         s_doc.update(cx, |s, cx| {
-                                            s.drop_document_preset_id = v.to_string();
-                                            s.persist_settings();
+                                            s.update_domain(|d| d.drop_zone_document_preset_id = v.to_string());
                                             cx.notify();
                                         });
                                     }),
@@ -155,8 +150,7 @@ impl SettingsDialog {
                         .disabled(!st.show_menu_bar_icon)
                         .on_change(move |v, _w, cx| {
                             s_clip.update(cx, |s, cx| {
-                                s.drop_watch_clipboard = v;
-                                s.persist_settings();
+                                s.update_domain(|d| d.watch_clipboard = v);
                                 cx.notify();
                             });
                         }),
@@ -221,18 +215,19 @@ impl SettingsDialog {
                                     .unwrap_or(0);
                                 let _ = cx.update(|cx| {
                                     let added = state_ent.update(cx, |s, cx| {
-                                        if s.watched_folders.iter().any(|w| w.path == path_str) {
-                                            return false;
-                                        }
-                                        s.watched_folders.push(StoredWatchedFolder {
-                                            id: format!("wf-{now_ms}"),
-                                            path: path_str.clone(),
-                                            is_enabled: true,
-                                            preset_ids: None,
+                                        let id = format!("wf-{now_ms}");
+                                        s.update_domain(|d| {
+                                            if !d.watched_folders.iter().any(|w| w.path == path_str) {
+                                                d.watched_folders.push(StoredWatchedFolder {
+                                                    id: id.clone(),
+                                                    path: path_str,
+                                                    is_enabled: true,
+                                                    preset_ids: None,
+                                                });
+                                            }
                                         });
-                                        s.persist_settings();
                                         cx.notify();
-                                        true
+                                        s.watched_folders.iter().any(|w| w.id == id)
                                     });
                                     if added {
                                         crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderAdded"));
@@ -344,15 +339,12 @@ impl SettingsDialog {
                                         .checked(wf.is_enabled)
                                         .on_change(move |v, _w, cx| {
                                             s_toggle.update(cx, |s, cx| {
-                                                if let Some(item) = s
-                                                    .watched_folders
-                                                    .iter_mut()
-                                                    .find(|w| w.id == id_toggle)
-                                                {
-                                                    item.is_enabled = v;
-                                                    s.persist_settings();
-                                                    cx.notify();
-                                                }
+                                                s.update_domain(|d| {
+                                                    if let Some(item) = d.watched_folders.iter_mut().find(|w| w.id == id_toggle) {
+                                                        item.is_enabled = v;
+                                                    }
+                                                });
+                                                cx.notify();
                                             });
                                         }),
                                 )
@@ -365,8 +357,7 @@ impl SettingsDialog {
                                         .icon(CompressoIconName::Trash, 16.0)
                                         .on_click(move |_ev, _w, cx| {
                                             s_del.update(cx, |s, cx| {
-                                                s.watched_folders.retain(|w| w.id != id_del);
-                                                s.persist_settings();
+                                                s.update_domain(|d| d.watched_folders.retain(|w| w.id != id_del));
                                                 cx.notify();
                                             });
                                             crate::ui::toast::success(cx, crate::i18n::t("nativeUi.folderRemoved"));
@@ -411,16 +402,13 @@ impl SettingsDialog {
                             .selected_value(sel_vid)
                             .on_change(move |v, _w, cx| {
                                 s_vid.update(cx, |s, cx| {
-                                    if let Some(item) =
-                                        s.watched_folders.iter_mut().find(|w| w.id == id_vid)
-                                    {
-                                        let ids = item
-                                            .preset_ids
-                                            .get_or_insert_with(WatchedFolderPresetIds::default);
-                                        ids.video = Some(v.to_string());
-                                        s.persist_settings();
-                                        cx.notify();
-                                    }
+                                    s.update_domain(|d| {
+                                        if let Some(item) = d.watched_folders.iter_mut().find(|w| w.id == id_vid) {
+                                            item.preset_ids.get_or_insert_with(WatchedFolderPresetIds::default)
+                                                .video = Some(v.to_string());
+                                        }
+                                    });
+                                    cx.notify();
                                 });
                             }),
                         )
@@ -433,16 +421,13 @@ impl SettingsDialog {
                             .selected_value(sel_img)
                             .on_change(move |v, _w, cx| {
                                 s_img.update(cx, |s, cx| {
-                                    if let Some(item) =
-                                        s.watched_folders.iter_mut().find(|w| w.id == id_img)
-                                    {
-                                        let ids = item
-                                            .preset_ids
-                                            .get_or_insert_with(WatchedFolderPresetIds::default);
-                                        ids.image = Some(v.to_string());
-                                        s.persist_settings();
-                                        cx.notify();
-                                    }
+                                    s.update_domain(|d| {
+                                        if let Some(item) = d.watched_folders.iter_mut().find(|w| w.id == id_img) {
+                                            item.preset_ids.get_or_insert_with(WatchedFolderPresetIds::default)
+                                                .image = Some(v.to_string());
+                                        }
+                                    });
+                                    cx.notify();
                                 });
                             }),
                         )
@@ -455,16 +440,13 @@ impl SettingsDialog {
                             .selected_value(sel_aud)
                             .on_change(move |v, _w, cx| {
                                 s_aud.update(cx, |s, cx| {
-                                    if let Some(item) =
-                                        s.watched_folders.iter_mut().find(|w| w.id == id_aud)
-                                    {
-                                        let ids = item
-                                            .preset_ids
-                                            .get_or_insert_with(WatchedFolderPresetIds::default);
-                                        ids.audio = Some(v.to_string());
-                                        s.persist_settings();
-                                        cx.notify();
-                                    }
+                                    s.update_domain(|d| {
+                                        if let Some(item) = d.watched_folders.iter_mut().find(|w| w.id == id_aud) {
+                                            item.preset_ids.get_or_insert_with(WatchedFolderPresetIds::default)
+                                                .audio = Some(v.to_string());
+                                        }
+                                    });
+                                    cx.notify();
                                 });
                             }),
                         )
@@ -477,16 +459,13 @@ impl SettingsDialog {
                             .selected_value(sel_doc)
                             .on_change(move |v, _w, cx| {
                                 s_doc.update(cx, |s, cx| {
-                                    if let Some(item) =
-                                        s.watched_folders.iter_mut().find(|w| w.id == id_doc)
-                                    {
-                                        let ids = item
-                                            .preset_ids
-                                            .get_or_insert_with(WatchedFolderPresetIds::default);
-                                        ids.document = Some(v.to_string());
-                                        s.persist_settings();
-                                        cx.notify();
-                                    }
+                                    s.update_domain(|d| {
+                                        if let Some(item) = d.watched_folders.iter_mut().find(|w| w.id == id_doc) {
+                                            item.preset_ids.get_or_insert_with(WatchedFolderPresetIds::default)
+                                                .document = Some(v.to_string());
+                                        }
+                                    });
+                                    cx.notify();
                                 });
                             }),
                         )

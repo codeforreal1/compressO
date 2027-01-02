@@ -3,12 +3,8 @@ use anyhow::{ensure, Result};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::{
     os::{fd::AsFd, unix::net::UnixStream},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        LazyLock,
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
-use tokio::sync::watch;
 
 #[path = "wayland.rs"]
 mod wayland;
@@ -18,14 +14,9 @@ mod x11;
 pub const OWN_COPY: &str = "application/x-compresso-copy";
 const LIMIT: usize = 64 * 1024 * 1024;
 static SUPPORTED: AtomicBool = AtomicBool::new(false);
-static REQUESTED: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::channel(false).0);
 
 pub fn supported() -> bool {
     SUPPORTED.load(Ordering::Acquire)
-}
-
-pub fn request(enabled: bool) {
-    REQUESTED.send_replace(enabled);
 }
 
 pub fn init(cx: &mut gpui_kit::App) {
@@ -38,7 +29,7 @@ pub fn init(cx: &mut gpui_kit::App) {
         "X11" if std::env::var_os("WAYLAND_DISPLAY").is_none() => x11::run,
         _ => return,
     };
-    let mut requested = REQUESTED.subscribe();
+    let mut requested = super::REQUESTED.subscribe();
     cx.spawn(async move |cx| {
         let result = crate::core::host::spawn_blocking(move || backend(None)).await;
         if !matches!(result, Ok(Ok(()))) {
@@ -171,7 +162,7 @@ fn ingest(mime: &str, data: &[u8], stop: &UnixStream) -> Result<()> {
     } else {
         files(data)
     };
-    if !paths.is_empty() && !cancelled(stop) {
+    if !paths.is_empty() && !cancelled(stop) && super::is_enabled() {
         crate::app::tray_window::ingest_drop_zone_paths(paths);
     }
     Ok(())
