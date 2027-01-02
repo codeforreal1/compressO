@@ -39,7 +39,6 @@ struct PreProbedInput {
             video_dynamic_range::VideoDynamicRangeInfo,
         )>,
     >,
-    source_video_bitrate: Option<Option<u64>>,
 }
 
 pub struct FFMPEG {
@@ -608,31 +607,6 @@ impl FFMPEG {
     }
 
     /// Compresses a video from a path
-    /// The bitrate of a video's picture, in bits per second (or the whole file's, when its
-    /// picture's is not known), `None` when neither is
-    async fn source_video_bitrate(&self, video_path: &str) -> Option<u64> {
-        let mut ffprobe = self.probe()
-            .ok()?
-            .with_owner_window_opt(self.owner_window.as_deref());
-        let stream_bitrate = ffprobe
-            .get_video_streams(video_path)
-            .await
-            .ok()
-            .and_then(|streams| streams.into_iter().next())
-            .and_then(|stream| stream.bit_rate)
-            .and_then(|bitrate| bitrate.trim().parse::<u64>().ok())
-            .filter(|bitrate| *bitrate > 0);
-        if stream_bitrate.is_some() {
-            return stream_bitrate;
-        }
-        ffprobe
-            .get_container_info(video_path)
-            .await
-            .ok()
-            .and_then(|info| info.bit_rate)
-            .filter(|bitrate| *bitrate > 0)
-    }
-
     pub async fn compress_video(
         &mut self,
         video_path: &str,
@@ -1991,28 +1965,6 @@ impl FFMPEG {
                 }
             }
         }
-        // On macOS, the graphics card needs far more bytes than the CPU for the same quality, so
-        // by quality its bitrate is kept under a part of the source's (faster playback packs more
-        // of it in each second): the output never comes out larger than its original
-        let quality_cap_kbps = match &hardware_encoder {
-            Some(encoder) if encoder.api == hardware_encoder::Api::VideoToolbox => {
-                let source_bitrate = match self
-                    .pre_probed
-                    .as_ref()
-                    .and_then(|p| p.source_video_bitrate)
-                {
-                    Some(cached) => cached,
-                    None => self.source_video_bitrate(video_path).await,
-                };
-                source_bitrate.map(|bits_per_second| {
-                    let speed = f64::from(clamped_speed.unwrap_or(1.0).max(1.0));
-                    (bits_per_second as f64 * HARDWARE_QUALITY_CAP_SHARE * speed / 1000.0)
-                        .round()
-                        .max(1.0) as u32
-                })
-            }
-            _ => None,
-        };
         let output_file_clone = output_file.clone();
         let cancel_callback: CancelCallback = Arc::new(move || {
             std::fs::remove_file(&output_file_clone).ok();
@@ -2062,11 +2014,7 @@ impl FFMPEG {
             if let Some(encoder) = hardware_encoder.as_ref().filter(|_| !retry_on_cpu) {
                 round_attempts.push((
                     Some(encoder.name),
-                    hardware_encoder::to_hardware_args(
-                        &round_cpu_args,
-                        encoder,
-                        quality_cap_kbps,
-                    ),
+                    hardware_encoder::to_hardware_args(&round_cpu_args, encoder),
                 ));
             }
             round_attempts.push((None, round_cpu_args));
@@ -2511,7 +2459,7 @@ impl FFMPEG {
                 .collect()
         };
 
-        // Probe once across all samples so each sample encode does not respawn ffprobe 3x.
+        // Probe once across all samples to avoid repeating audio and color probes.
         let pre_probed = if parts.len() > 1 {
             let probe_audio = async {
                 let mut ffprobe =
@@ -2536,18 +2484,10 @@ impl FFMPEG {
                     });
                 Some(color)
             };
-            let probe_bitrate = async {
-                if config.use_hardware_acceleration == Some(false) {
-                    return None;
-                }
-                Some(self.source_video_bitrate(&config.video_path).await)
-            };
-            let (audio_streams, source_color, source_video_bitrate) =
-                tokio::join!(probe_audio, probe_color, probe_bitrate);
+            let (audio_streams, source_color) = tokio::join!(probe_audio, probe_color);
             Some(PreProbedInput {
                 audio_streams,
                 source_color,
-                source_video_bitrate,
             })
         } else {
             None
@@ -3237,10 +3177,6 @@ const ESTIMATE_SECONDS_PER_SAMPLE: f64 = 20.0;
 const ESTIMATE_MIN_SAMPLES: usize = 6;
 const ESTIMATE_MAX_SAMPLES: usize = 16;
 const ESTIMATE_PARALLEL_SAMPLES: usize = 3;
-
-/// By quality on macOS, a graphics card's bitrate is kept under this part of the source's (see
-/// `hardware_encoder::to_hardware_args`), so its output comes out smaller than the original
-const HARDWARE_QUALITY_CAP_SHARE: f64 = 0.7;
 
 /// How many times a video is encoded again when it missed its target size
 const MAX_TARGET_SIZE_RETRIES: u32 = 3;

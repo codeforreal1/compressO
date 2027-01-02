@@ -1335,7 +1335,7 @@ dependencies = [
 
 [[package]]
 name = "compresso"
-version = "5.0.0-beta.2"
+version = "5.0.0-beta.3"
 dependencies = [
  "accesskit 0.24.1",
  "anyhow",
@@ -1415,7 +1415,7 @@ dependencies = [
 
 [[package]]
 name = "compresso-cli"
-version = "5.0.0-beta.2"
+version = "5.0.0-beta.3"
 dependencies = [
  "libc",
  "serde",

@@ -309,17 +309,9 @@ pub async fn encoder_for_opt(
 /// graphics card: its encoder & its quality options for the same CRF, without x264's `-preset`.
 /// The rest is kept (e.g. HEVC's `hvc1` tag for Apple players).
 ///
-/// On macOS (VideoToolbox), which needs far more bytes than x264 for the same quality (about twice
-/// with H.264, see `quality_args`):
-/// - by quality (`-crf`), the bitrate is kept under `quality_cap_kbps` (e.g. a part of the
-///   source's), so the output does not come out larger than its original
-/// - at a bitrate (a target size), HEVC's peaks are kept at the bitrate itself, as it keeps well
-///   over an average bitrate otherwise (H.264 keeps to it, & would keep well under it so)
-pub fn to_hardware_args(
-    cpu_args: &[String],
-    encoder: &HardwareEncoder,
-    quality_cap_kbps: Option<u32>,
-) -> Vec<String> {
+/// VideoToolbox can ignore quality when given a maximum bitrate, even after
+/// downscaling. Only constrain peaks for explicit bitrate targets.
+pub fn to_hardware_args(cpu_args: &[String], encoder: &HardwareEncoder) -> Vec<String> {
     let mut args = Vec::with_capacity(cpu_args.len() + 8);
     let mut has_hwaccel = false;
     // FFmpeg scopes -threads to the next file. Keep decoder budgets before
@@ -355,14 +347,6 @@ pub fn to_hardware_args(
             ("-crf", Some(crf)) => {
                 let crf = crf.parse::<f32>().unwrap_or(28.0);
                 args.extend(quality_args(encoder, crf));
-                if let Some(cap) = quality_cap_kbps.filter(|_| is_videotoolbox) {
-                    args.extend([
-                        "-maxrate:v:0".to_string(),
-                        format!("{}k", cap),
-                        "-bufsize:v:0".to_string(),
-                        format!("{}k", cap.saturating_mul(2)),
-                    ]);
-                }
                 index += 2;
             }
             ("-maxrate:v:0", Some(_))
@@ -458,7 +442,7 @@ mod tests {
     fn videotoolbox_replaces_the_encoder_preset_and_crf() {
         let encoder = encoder("h264_videotoolbox", Codec::H264, Api::VideoToolbox);
         assert_eq!(
-            to_hardware_args(&args(&CPU_ARGS), &encoder, None),
+            to_hardware_args(&args(&CPU_ARGS), &encoder),
             args(&[
                 "-hwaccel",
                 "videotoolbox",
@@ -484,7 +468,7 @@ mod tests {
         let mut cpu_args = args(&CPU_ARGS);
         cpu_args[3] = "libx265".to_string();
         cpu_args.splice(4..4, args(&["-tag:v:0", "hvc1"]));
-        let hardware = to_hardware_args(&cpu_args, &encoder, None);
+        let hardware = to_hardware_args(&cpu_args, &encoder);
         assert!(hardware.windows(2).any(|pair| pair == ["-c:v:0", "hevc_videotoolbox"]));
         assert!(hardware.windows(2).any(|pair| pair == ["-tag:v:0", "hvc1"]));
     }
@@ -499,7 +483,7 @@ mod tests {
             encoder("hevc_nvenc", Codec::Hevc, Api::Nvenc),
             encoder("hevc_qsv", Codec::Hevc, Api::Qsv),
         ] {
-            let hardware = to_hardware_args(&cpu_args, &encoder, None);
+            let hardware = to_hardware_args(&cpu_args, &encoder);
             assert!(hardware.windows(2).any(|pair| pair == ["-pix_fmt:v:0", "p010le"]));
             assert_eq!(
                 hardware.windows(2).any(|pair| pair == ["-profile:v:0", "main10"]),
@@ -519,15 +503,20 @@ mod tests {
     }
 
     #[test]
-    fn videotoolbox_quality_is_kept_under_its_cap() {
-        let videotoolbox = encoder("h264_videotoolbox", Codec::H264, Api::VideoToolbox);
-        let hardware = to_hardware_args(&args(&CPU_ARGS), &videotoolbox, Some(8000));
-        assert!(hardware.windows(2).any(|pair| pair == ["-maxrate:v:0", "8000k"]));
-        assert!(hardware.windows(2).any(|pair| pair == ["-bufsize:v:0", "16000k"]));
-        // Only on macOS, where it was measured
-        let nvenc = encoder("h264_nvenc", Codec::H264, Api::Nvenc);
-        let hardware = to_hardware_args(&args(&CPU_ARGS), &nvenc, Some(8000));
-        assert!(!hardware.iter().any(|arg| arg == "-maxrate:v:0"));
+    fn videotoolbox_quality_has_no_bitrate_cap() {
+        for (codec, software, name, expected) in [
+            (Codec::H264, "libx264", "h264_videotoolbox", "33"),
+            (Codec::Hevc, "libx265", "hevc_videotoolbox", "45"),
+        ] {
+            let crf = crate::core::ffmpeg::quality_to_crf(9, false).to_string();
+            let cpu = args(&[
+                "-i", "in.mov", "-c:v:0", software, "-b:v:0", "0", "-crf", &crf, "-y", "out.mov",
+            ]);
+            let hw = to_hardware_args(&cpu, &encoder(name, codec, Api::VideoToolbox));
+            assert!(hw.windows(2).any(|pair| pair == ["-q:v:0", expected]));
+            assert!(hw.windows(2).any(|pair| pair == ["-b:v:0", "0"]));
+            assert!(!hw.iter().any(|arg| arg.starts_with("-maxrate") || arg.starts_with("-bufsize")));
+        }
     }
 
     #[test]
@@ -537,9 +526,11 @@ mod tests {
             "-bufsize:v:0", "14000k", "-y", "out.mp4",
         ]);
         let videotoolbox = encoder("hevc_videotoolbox", Codec::Hevc, Api::VideoToolbox);
-        let hardware = to_hardware_args(&cpu_args, &videotoolbox, Some(8000));
+        let hardware = to_hardware_args(&cpu_args, &videotoolbox);
         assert!(hardware.windows(2).any(|pair| pair == ["-maxrate:v:0", "7000k"]));
-        // Not by quality, so no cap of its own
+        assert!(hardware.windows(2).any(|pair| pair == ["-b:v:0", "7000k"]));
+        assert!(hardware.windows(2).any(|pair| pair == ["-bufsize:v:0", "14000k"]));
+        assert!(!hardware.iter().any(|arg| arg == "-q:v:0"));
         assert_eq!(
             hardware.iter().filter(|arg| *arg == "-maxrate:v:0").count(),
             1
@@ -549,7 +540,7 @@ mod tests {
             encoder("h264_videotoolbox", Codec::H264, Api::VideoToolbox),
             encoder("hevc_nvenc", Codec::Hevc, Api::Nvenc),
         ] {
-            let hardware = to_hardware_args(&cpu_args, &other, None);
+            let hardware = to_hardware_args(&cpu_args, &other);
             assert!(hardware.windows(2).any(|pair| pair == ["-maxrate:v:0", "10500k"]));
         }
     }
@@ -562,7 +553,7 @@ mod tests {
             "-c:v:0", "libx265", "-x265-params", "pools=4", "-threads", "4", "-y", "out.mp4",
         ]);
         for api in [Api::VideoToolbox, Api::Nvenc, Api::Qsv, Api::Amf] {
-            let hw = to_hardware_args(&cpu, &encoder("test", Codec::Hevc, api), None);
+            let hw = to_hardware_args(&cpu, &encoder("test", Codec::Hevc, api));
             for flag in ["-filter_threads", "-filter_complex_threads"] {
                 assert!(hw.windows(2).any(|pair| pair == [flag, "4"]));
             }
@@ -576,7 +567,7 @@ mod tests {
     #[test]
     fn qsv_uses_nv12_and_global_quality() {
         let encoder = encoder("h264_qsv", Codec::H264, Api::Qsv);
-        let hardware = to_hardware_args(&args(&CPU_ARGS), &encoder, None);
+        let hardware = to_hardware_args(&args(&CPU_ARGS), &encoder);
         assert!(hardware.windows(2).any(|pair| pair == ["-pix_fmt:v:0", "nv12"]));
         assert!(hardware.windows(2).any(|pair| pair == ["-global_quality:v:0", "28"]));
         // x264's `-preset slow` is gone; Intel's own `-preset:v:0` is set instead
@@ -586,7 +577,7 @@ mod tests {
     #[test]
     fn nvenc_uses_constant_quality() {
         let encoder = encoder("hevc_nvenc", Codec::Hevc, Api::Nvenc);
-        let hardware = to_hardware_args(&args(&CPU_ARGS), &encoder, None);
+        let hardware = to_hardware_args(&args(&CPU_ARGS), &encoder);
         assert!(hardware.windows(2).any(|pair| pair == ["-c:v:0", "hevc_nvenc"]));
         assert!(hardware.windows(2).any(|pair| pair == ["-cq:v:0", "28"]));
         assert!(!hardware.iter().any(|arg| arg == "-crf" || arg == "-preset"));

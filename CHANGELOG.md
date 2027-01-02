@@ -1,5 +1,11 @@
 # Changelog
 
+### 5.0.0-beta.3
+
+- Fixed an issue on macOS where hardware-encoded H.264 and HEVC videos could stay nearly the same size even after you lowered **Quality** or resolution. **Target Size** still uses bitrate controls.
+- Fixed hardware encoding ignoring the **CPU thread limit** for decoding and filtering. The limit applies separately to each stage, so total CPU usage can vary.
+- Single and batch video progress now shows a **CPU** or **GPU** badge. If hardware encoding is unavailable, CompressO shows one notice per job or batch and switches to CPU encoding while keeping your selected codec and resolution.
+
 ### 5.0.0-beta.2
 
 - Fixed **Copy** showing success while leaving an older item on the clipboard. You can copy compressed files, individual clips and document pages from single and batch views. If the copy fails, CompressO shows an error.
