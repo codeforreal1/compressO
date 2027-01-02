@@ -7,6 +7,15 @@ PDF and Office implementation notes are in [DOCUMENTS.md](docs/DOCUMENTS.md).
 Legend: `[x]` done & verified · `[~]` done, cleanup/verification pending ·
 `[ ]` not started · `Blocked` waiting on an external decision/branch.
 
+## Open beta bugs
+
+- [ ] **Open with CompressO — Allow new files to replace saved results.** Opening files from Finder or File Explorer currently shows “Cannot be added” even after all compressed outputs have been saved.
+  - Allow the incoming selection to replace the current single file or batch once every output is saved. Leave saved files on disk untouched.
+  - If any output remains unsaved, including in a partially saved batch, keep the current selection and show the warning.
+
+- [ ] **Video preview — Right-clicking to copy a frame fails.** The app shows “Failed to copy frame to clipboard”.
+  - Reproduce during playback and while paused. Check frame capture, image decoding and clipboard writing separately. Verify that pasting into an image editor inserts the selected frame.
+
 ## 5.0.0-beta.2 fixes
 
 - [~] **P0 — Copy compressed media on macOS.** Single files, batch cards, clips, document pages and Drop Zone now use a shared file writer. Watched folders and CLI jobs skip automatic copying. The macOS pasteboard test verified single and multiple files, missing-file handling and the change count used to ignore our own writes.
