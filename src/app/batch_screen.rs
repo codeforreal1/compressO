@@ -309,8 +309,18 @@ impl BatchState {
         }
     }
 
+    // The shared video panel edits the live config. Snapshot it before consuming
+    // item configs, even when no preset or resolution change fired a sync.
+    fn sync_video_panel(&mut self, media: &[ProbedMedia], live: &VideoUiConfig) {
+        if self.selected_media_index.is_some() || self.is_process_completed {
+            return;
+        }
+        self.common_video_config = live.clone();
+        self.normalize_to_non_dirty(media.iter().filter(|m| m.kind == MediaKind::Video));
+    }
+
     /// Propagate common batch configs to every non-customized (`!is_config_dirty`) item.
-    pub fn normalize_to_non_dirty(&mut self, media: &[ProbedMedia]) {
+    pub fn normalize_to_non_dirty<'a>(&mut self, media: impl IntoIterator<Item = &'a ProbedMedia>) {
         for m in media {
             if let Some(item) = self.items.get_mut(&m.id) {
                 if item.is_config_dirty {
@@ -432,6 +442,7 @@ impl CompressoApp {
         if self.batch.items.len() != self.media.len() {
             self.batch.sync_items(&self.media);
         }
+        self.batch.sync_video_panel(&self.media, &self.video_config);
         if let Some(item) = self.batch.items.get(&media.id).cloned() {
             if self.batch.is_process_completed && item.is_failed {
                 return;
@@ -680,6 +691,7 @@ impl CompressoApp {
         let removed = self.media.remove(index);
         self.batch.items.remove(&removed.id);
         self.batch.sync_items(&self.media);
+        self.batch.sync_video_panel(&self.media, &self.video_config);
 
         if self.media.len() == 1 {
             let last = self.media[0].clone();
@@ -884,6 +896,7 @@ impl CompressoApp {
         if self.batch.items.len() != self.media.len() {
             self.batch.sync_items(&self.media);
         }
+        self.batch.sync_video_panel(&self.media, &self.video_config);
         let merge_requested = self.document_config.merge_pdfs && self.batch_outputs_are_pdfs();
         for m in self.media.iter().filter(|m| m.kind == MediaKind::Document) {
             let count = m.document_info.as_ref().map_or(0, |info| info.page_count);
@@ -1233,10 +1246,14 @@ impl CompressoApp {
                     match m.kind {
                         MediaKind::Video | MediaKind::Audio => {
                             let mut dc = st.video_config.to_domain_config(m, &dom_bg);
-                            let _ = st
-                                .video_config
+                            // Missing results mark the item failed. Keep the remaining jobs running.
+                            if let Err(err) = st.video_config
                                 .plan_target_size(&app2, m, &dom_bg, &mut dc)
-                                .await;
+                                .await
+                            {
+                                log::warn!("[batch] Could not plan target size for {}: {err}", m.id);
+                                continue;
+                            }
                             configs.push(crate::core::domain::MediaItemConfig {
                                 video_config: Some(dc),
                                 image_config: None,
@@ -4198,6 +4215,43 @@ fn save_single_batch_output(
         } else {
             (None, false)
         }
+    }
+}
+
+#[cfg(test)]
+mod compression_regression {
+    use super::*;
+
+    #[test]
+    fn batch_panel_target_reaches_existing_cards_except_customized_items() {
+        let media = ["first", "second", "custom"].map(|id| {
+            let mut m = ProbedMedia::output_stub(format!("{id}.mov").into(), 0, MediaKind::Video);
+            m.id = id.into();
+            m
+        });
+        let mut batch = BatchState::default();
+        batch.sync_items(&media);
+        let custom = batch.items.get_mut("custom").unwrap();
+        custom.is_config_dirty = true;
+        custom.video_config.quality = 91;
+        let mut panel = VideoUiConfig {
+            mode: "targetSize".into(),
+            target_size_mb: 2.0,
+            quality: 9,
+            ..Default::default()
+        };
+        batch.sync_video_panel(&media, &panel);
+        for id in ["first", "second"] {
+            let cfg = &batch.items[id].video_config;
+            assert_eq!(cfg.mode, "targetSize");
+            assert_eq!(cfg.target_size_mb, 2.0);
+        }
+        assert_eq!(batch.items["custom"].video_config.mode, "quality");
+        assert_eq!(batch.items["custom"].video_config.quality, 91);
+        panel.mode = "quality".into();
+        batch.sync_video_panel(&media, &panel);
+        assert_eq!(batch.items["first"].video_config.mode, "quality");
+        assert_eq!(batch.items["first"].video_config.quality, 9);
     }
 }
 

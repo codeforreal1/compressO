@@ -1,4 +1,4 @@
-.PHONY: help dev build release test check clippy i18n-check gallery fmt app dmg dmg.intel clean
+.PHONY: help dev build release test test-compression check clippy i18n-check gallery fmt app dmg dmg.intel clean
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_.-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -12,8 +12,11 @@ build: ## Build debug binary
 release: ## Build optimized release binary (com.compresso.app)
 	cargo build --locked --release --workspace
 
-test: ## Run all GPUI unit tests
+test: ## Run all workspace tests
 	cargo test --locked --workspace
+
+test-compression: ## Check compression with generated media and report measured sizes
+	cargo test --locked --workspace compression_regression -- --nocapture
 
 check: ## Cargo check
 	cargo check --locked --workspace

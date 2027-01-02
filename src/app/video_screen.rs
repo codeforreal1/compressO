@@ -2976,22 +2976,10 @@ impl CompressoApp {
             .displayed_dimensions(src_dims_opt)
             .map(|(w, h)| (w as f64, h as f64))
             .or_else(|| src_dims_opt.map(|(w, h)| (w as f64, h as f64)));
-        let out_dur = {
-            let mut d = media.duration_secs.unwrap_or(0.0);
-            if cfg.enable_trim && cfg.trim_end_secs > cfg.trim_start_secs {
-                d = cfg.trim_end_secs - cfg.trim_start_secs;
-            }
-            if cfg.enable_speed && cfg.speed > 0.0 {
-                d /= cfg.speed.clamp(0.25, 4.0);
-            }
-            d
-        };
-        let plan_fps: Option<f64> = if cfg.enable_fps {
-            let cf = cfg.fps as f64;
-            Some(media.fps.map_or(cf, |sf| cf.min(sf)))
-        } else {
-            media.fps
-        };
+        let out_dur = media.duration_secs.filter(|d| *d > 0.0)
+            .map(|d| cfg.effective_output_duration_secs(d))
+            .unwrap_or_default();
+        let plan_fps = media.fps;
         let plan_codec: Option<String> = if cfg.enable_codec && cfg.codec != "default" {
             let public = if cfg.codec == "h265" { "hevc" } else { &cfg.codec };
             crate::core::contract::spec::video_codec_to_internal(public).map(str::to_string)
@@ -3019,7 +3007,6 @@ impl CompressoApp {
                 None
             },
             video_codec: plan_codec.clone(),
-            quality_size_in_bytes: None,
         };
         let plan_opt = if plan_dims_opt.is_some() && out_dur > 0.0 {
             Some(crate::core::planning::plan_video_target_size(&plan_input(
@@ -3350,6 +3337,8 @@ impl CompressoApp {
         let is_gif_out = cfg.extension.eq_ignore_ascii_case("gif");
         let dis_video = inputs_disabled || is_audio_out;
         let dis_codec = dis_video || is_gif_out;
+        let automatic_size = cfg.mode == "targetSize";
+        let dis_geometry = dis_video || automatic_size;
 
         let quality_card =
             self.render_quality_target_card(cfg, media, is_audio_out, tokens, app.clone(), window, cx);
@@ -3437,7 +3426,7 @@ impl CompressoApp {
                     None => true,
                     Some(c) => crate::core::video_dynamic_range::carries_hdr(c, &container),
                 };
-            let is_lossless_out = cfg.lossless && cfg.mode != "targetSize";
+            let is_lossless_out = cfg.lossless_active();
             let mode_opt = match info.dynamic_range {
                 DrRange::Sdr => Some(ImageDynamicRangeMode::Boost),
                 DrRange::Hdr => Some(ImageDynamicRangeMode::Sdr),
@@ -3683,7 +3672,7 @@ impl CompressoApp {
         let shown_dims = cfg.displayed_dimensions(source_dims);
         let (disp_w, disp_h) = shown_dims.unwrap_or((0, 0));
         let can_revert_dims =
-            cfg.enable_dimensions && !cfg.is_original_dimensions(source_dims) && !dis_video;
+            cfg.custom_dimensions_active() && !cfg.is_original_dimensions(source_dims) && !dis_geometry;
         // Tauri Dimensions parity: the revert button is always in
         // the layout but fully invisible (and inert) unless custom
         // dimensions are on and differ from the original — a merely
@@ -3725,7 +3714,7 @@ impl CompressoApp {
                 .size(ButtonSize::Xs)
                 .min_w(0.0)
                 .label(chip_label)
-                .disabled(dis_video)
+                .disabled(dis_geometry)
                 .on_click(move |_ev, _w, cx| {
                     a_chip.update(cx, |this, cx| {
                         let base = this
@@ -3817,7 +3806,7 @@ impl CompressoApp {
                 });
             }
         }
-        if typed_w_val.is_some() || typed_h_val.is_some() {
+        if !dis_geometry && (typed_w_val.is_some() || typed_h_val.is_some()) {
             let typed_w = typed_w_val;
             let typed_h = typed_h_val;
             let w_in = w_input.clone();
@@ -3873,7 +3862,7 @@ impl CompressoApp {
                                     .max(16384.0)
                                     .step(1.0)
                                     .steppers(false)
-                                    .disabled(dis_video),
+                                    .disabled(dis_geometry),
                             ),
                     )
                     .child(
@@ -3887,7 +3876,7 @@ impl CompressoApp {
                                     .max(16384.0)
                                     .step(1.0)
                                     .steppers(false)
-                                    .disabled(dis_video),
+                                    .disabled(dis_geometry),
                             ),
                     ),
             )
@@ -3898,8 +3887,8 @@ impl CompressoApp {
             cx,
             "vid-sec-res",
             t_or("dimensions.resolution", "Resolution"),
-            cfg.enable_dimensions,
-            dis_video,
+            cfg.custom_dimensions_active(),
+            dis_geometry,
             tokens,
             move |v, _w, cx| {
                 a_r1.update(cx, |this, cx| {
@@ -4143,8 +4132,8 @@ impl CompressoApp {
             cx,
             "vid-sec-fps",
             "FPS",
-            cfg.enable_fps,
-            dis_video,
+            cfg.custom_fps_active(),
+            dis_geometry,
             tokens,
             move |v, _w, cx| {
                 a_f1.update(cx, |this, cx| {
@@ -4160,7 +4149,7 @@ impl CompressoApp {
                     .step(1.0)
                     .ticks(false)
                     .value(cfg.fps.clamp(1, 60) as f64)
-                    .disabled(dis_video)
+                    .disabled(dis_geometry)
                     .value_text(format!("{} fps", cfg.fps.clamp(1, 60)))
                     .value_color(tokens.primary())
                     .on_change(move |v, _w, cx| {
@@ -4182,7 +4171,7 @@ impl CompressoApp {
                     ],
                 )
                 .selected_value(cfg.fps.to_string())
-                .disabled(dis_video)
+                .disabled(dis_geometry)
                 .on_change(move |v, _w, cx| {
                     if let Ok(n) = v.parse::<u32>() {
                         a_f2.update(cx, |this, cx| {
@@ -4237,19 +4226,27 @@ impl CompressoApp {
 
         let batch_res_el: Option<AnyElement> = if is_batch_ctx {
             let a_bres = app.clone();
-            let res_options = vec![
-                SelectOption::new("original", t_or("dimensions.original", "Original")),
-                SelectOption::new("480p", "480p"),
-                SelectOption::new("720p", "720p"),
-                SelectOption::new("1080p", "1080p"),
-                SelectOption::new("2k", "2K"),
-                SelectOption::new("4k", "4K"),
-            ];
+            let res_options = if automatic_size {
+                vec![SelectOption::new("auto", t_or("settings.general.appearance.uiScale.automatic", "Automatic"))]
+            } else {
+                vec![
+                    SelectOption::new("original", t_or("dimensions.original", "Original")),
+                    SelectOption::new("480p", "480p"),
+                    SelectOption::new("720p", "720p"),
+                    SelectOption::new("1080p", "1080p"),
+                    SelectOption::new("2k", "2K"),
+                    SelectOption::new("4k", "4K"),
+                ]
+            };
             Some(
                 Select::new("batch-vid-resolution", res_options)
                     .label(t_or("dimensions.resolutionLabel", "Resolution:"))
-                    .selected_value(self.batch.batch_video_resolution.clone())
-                    .disabled(inputs_disabled || is_audio_out)
+                    .selected_value(if automatic_size {
+                        "auto".to_string()
+                    } else {
+                        self.batch.batch_video_resolution.clone()
+                    })
+                    .disabled(dis_geometry)
                     .on_change(move |val, _w, cx| {
                         a_bres.update(cx, |this, cx| {
                             this.batch.batch_video_resolution = val.to_string();

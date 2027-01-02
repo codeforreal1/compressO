@@ -155,6 +155,10 @@ jobs:
           node scripts/check-i18n.mjs
           node scripts/build-gpui-mac.mjs --target "$TARGET"
           node scripts/test-gpui-mac.mjs
+
+      - name: Run workspace tests including compression regressions on macOS
+        if: runner.os == 'macOS'
+        run: |
           cargo test --locked --workspace
           cargo test --locked --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
           cargo test --locked --bin CompressO core::image_codecs::tests -- --ignored
@@ -180,6 +184,11 @@ jobs:
           node scripts/prepare-tools.mjs
           node scripts/build-cli.mjs
           cargo build --locked --release --target "$TARGET" --bin CompressO
+
+      - name: Run workspace tests including compression regressions on Windows and Linux
+        if: runner.os != 'macOS'
+        shell: bash
+        run: |
           cargo test --locked --target "$TARGET" --workspace
           cargo test --locked --target "$TARGET" --bin CompressO core::tool_bundle::release_bundle_round_trip -- --ignored --exact
           cargo test --locked --target "$TARGET" --bin CompressO core::image_codecs::tests -- --ignored

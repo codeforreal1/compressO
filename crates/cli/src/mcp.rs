@@ -1128,6 +1128,42 @@ mod tests {
     use super::tools;
 
     #[test]
+    fn compression_regression_cli_and_mcp_forward_the_same_overrides() {
+        let args = [
+            "clip.mov",
+            "--contract=-",
+            "--cpu-threads=2",
+            "--hardware-acceleration=1",
+            "--reach-target-sizes-without-acceleration=0",
+        ];
+        let crate::args::Command::Compress(cli) =
+            crate::args::parse(args.into_iter().map(String::from).collect()).unwrap()
+        else {
+            panic!("expected compression job");
+        };
+        let contract = serde_json::json!({
+            "version": 1, "mediaType": "video",
+            "settings": {"compression": {"mode": "targetSize", "targetSizeMB": 0.2}}
+        });
+        let mcp = super::compress_options(&serde_json::json!({
+            "inputs": ["clip.mov"], "videoContract": contract,
+            "cpuThreads": 2, "hardwareAcceleration": true,
+            "reachTargetSizesWithoutAcceleration": false
+        }))
+        .unwrap();
+        assert_eq!(cli.options.contract_files, ["-"]);
+        assert_eq!(mcp.contracts["video"], contract);
+        for options in [cli.options, mcp] {
+            assert_eq!(options.overrides.cpu_threads, Some(2));
+            assert_eq!(options.overrides.use_hardware_acceleration, Some(true));
+            assert_eq!(
+                options.overrides.reach_target_sizes_without_acceleration,
+                Some(false)
+            );
+        }
+    }
+
+    #[test]
     fn exposes_all_expected_mcp_tools() {
         let listed = tools();
         let names: Vec<&str> = listed

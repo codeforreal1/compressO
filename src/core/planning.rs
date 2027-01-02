@@ -139,12 +139,10 @@ pub fn apply_file_name_template(
 // Video, Image, and Audio Target-Size Planning
 // ---------------------------------------------------------------------------
 
+pub const DEFAULT_VIDEO_QUALITY: u16 = 50;
 pub const BYTES_PER_MB: f64 = 1_000_000.0;
 const SIZE_MARGIN: f64 = 0.95;
 const MIN_VIDEO_BITRATE: i64 = 100;
-const QUALITY_BITS_SHARE: f64 = 0.6;
-const LOWEST_BITS_PER_PIXEL: f64 = 0.002;
-const QUALITY_FIT_MARGIN: f64 = 1.1;
 const RESOLUTION_STEPS: [f64; 8] = [2160.0, 1440.0, 1080.0, 720.0, 540.0, 480.0, 360.0, 240.0];
 const FRAME_RATE_STEPS: [f64; 2] = [30.0, 24.0];
 
@@ -188,7 +186,6 @@ pub struct VideoTargetSizeInput {
     pub audio_track_count: usize,
     pub audio_bitrate: Option<u32>,
     pub video_codec: Option<String>,
-    pub quality_size_in_bytes: Option<u64>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
@@ -203,7 +200,27 @@ pub struct VideoTargetSizePlan {
     pub is_resolution_lowered: bool,
     pub fps: Option<f64>,
     pub size_in_bytes: u64,
-    pub fits_at_quality: bool,
+}
+
+impl VideoTargetSizePlan {
+    /// Target Size owns the output geometry. An unchanged axis stays unset
+    /// so FFmpeg preserves the transformed frame and original timing.
+    pub fn output_dimensions(&self) -> Option<(f64, f64)> {
+        self.is_resolution_lowered.then(|| (self.dimensions[0] as f64, self.dimensions[1] as f64))
+    }
+
+    pub fn output_fps(&self) -> Option<String> {
+        self.fps.map(|fps| fps.to_string())
+    }
+
+    pub fn target(&self, retry_on_cpu: bool) -> crate::core::domain::TargetSize {
+        crate::core::domain::TargetSize {
+            size_in_bytes: self.size_in_bytes,
+            video_bitrate: self.video_bitrate,
+            audio_bitrate: None,
+            retry_on_cpu,
+        }
+    }
 }
 
 pub fn plan_video_target_size(input: &VideoTargetSizeInput) -> VideoTargetSizePlan {
@@ -246,18 +263,7 @@ pub fn plan_video_target_size(input: &VideoTargetSizeInput) -> VideoTargetSizePl
     let height = input.height.max(2.0);
     let source_fps = input.fps.filter(|fps| *fps > 0.0).unwrap_or(30.0);
 
-    let codec_bpp = min_bits_per_pixel(input.video_codec.as_deref());
-    let quality_video_bitrate = input
-        .quality_size_in_bytes
-        .filter(|b| *b > 0)
-        .map(|bytes| (bytes as f64 * 8.0) / 1000.0 / duration - audio_share);
-    let min_bpp = match quality_video_bitrate {
-        Some(qvb) if qvb > 0.0 => codec_bpp.min(
-            (((qvb * 1000.0) / (width * height * source_fps)) * QUALITY_BITS_SHARE)
-                .max(LOWEST_BITS_PER_PIXEL),
-        ),
-        _ => codec_bpp,
-    };
+    let min_bpp = min_bits_per_pixel(input.video_codec.as_deref());
 
     let shorter_side = width.min(height);
     let base_size = [to_even(width), to_even(height)];
@@ -301,9 +307,6 @@ pub fn plan_video_target_size(input: &VideoTargetSizeInput) -> VideoTargetSizePl
         is_resolution_lowered: chosen_size != sizes[0],
         fps: (chosen_fps != source_fps).then_some(chosen_fps),
         size_in_bytes,
-        fits_at_quality: input
-            .quality_size_in_bytes
-            .is_some_and(|q| (q as f64) <= (size_in_bytes as f64) * QUALITY_FIT_MARGIN),
     }
 }
 
@@ -762,7 +765,6 @@ mod tests {
             audio_track_count: 1,
             audio_bitrate: None,
             video_codec: Some(String::from("libx264")),
-            quality_size_in_bytes: None,
         });
         assert!(plan.is_reachable);
         assert!(plan.is_resolution_lowered);

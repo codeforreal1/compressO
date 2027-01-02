@@ -259,7 +259,7 @@ impl Default for VideoUiConfig {
         Self {
             mode: "quality".to_string(),
             lossless: false,
-            quality: 50,
+            quality: crate::core::planning::DEFAULT_VIDEO_QUALITY,
             target_size_mb: 10.0,
             enable_codec: false,
             codec: "default".to_string(),
@@ -339,6 +339,28 @@ impl VideoUiConfig {
         } else {
             self.extension.to_ascii_lowercase()
         }
+    }
+
+    // Keep the toggle remembered when switching tabs, but only apply it
+    // while the Quality panel is active.
+    pub fn lossless_active(&self) -> bool {
+        self.lossless && self.mode != "targetSize"
+    }
+
+    fn effective_quality(&self) -> u16 {
+        if self.mode == "targetSize" {
+            crate::core::planning::DEFAULT_VIDEO_QUALITY
+        } else {
+            self.quality
+        }
+    }
+
+    pub fn custom_dimensions_active(&self) -> bool {
+        self.enable_dimensions && self.mode != "targetSize"
+    }
+
+    pub fn custom_fps_active(&self) -> bool {
+        self.enable_fps && self.mode != "targetSize"
     }
 
     pub fn is_audio_output(&self) -> bool {
@@ -456,7 +478,7 @@ impl VideoUiConfig {
     /// The dimensions the UI shows/edits: explicit custom dimensions
     /// first, then the crop size, then the rotated source size.
     pub fn displayed_dimensions(&self, source: Option<(u32, u32)>) -> Option<(u32, u32)> {
-        if self.enable_dimensions {
+        if self.custom_dimensions_active() {
             if let Some(d) = self.dimensions {
                 return Some(d);
             }
@@ -526,7 +548,7 @@ impl VideoUiConfig {
     /// active crop syncs first (see the toggle handler) so stale
     /// pre-crop dimensions never resurface.
     pub fn sync_dimensions_from_crop(&mut self, source: (u32, u32)) {
-        if self.enable_dimensions {
+        if self.custom_dimensions_active() {
             if let Some(crop) = self.crop {
                 self.dimensions = Some(self.crop_pixel_size(source, crop));
             }
@@ -868,7 +890,7 @@ impl VideoUiConfig {
                 self.extension.clone()
             }),
         );
-        insert("shouldDisableCompression", Value::Bool(self.lossless));
+        insert("shouldDisableCompression", Value::Bool(self.lossless_active()));
         insert("quality", json!(self.quality));
         insert(
             "shouldUseTargetSize",
@@ -1005,12 +1027,12 @@ impl VideoUiConfig {
     pub fn to_simplified(&self) -> VideoCompressConfig {
         VideoCompressConfig {
             mode: self.mode.clone(),
-            lossless: self.lossless,
-            quality: self.quality as f64,
+            lossless: self.lossless_active(),
+            quality: self.effective_quality() as f64,
             target_size_mb: self.target_size_mb,
             enable_codec: self.enable_codec && self.codec != "default",
             codec: self.codec.clone(),
-            enable_resolution: self.enable_dimensions,
+            enable_resolution: self.custom_dimensions_active(),
             resolution: self.longer_side().unwrap_or(1080),
             enable_transform: self.enable_transform,
             rotate_deg: self.rotate_deg,
@@ -1021,7 +1043,7 @@ impl VideoUiConfig {
             trim_end_secs: self.trim_end_secs,
             enable_speed: self.enable_speed,
             speed: self.speed,
-            enable_fps: self.enable_fps,
+            enable_fps: self.custom_fps_active(),
             fps: self.fps,
             extension: self.extension.clone(),
             enable_volume: self.volume_pct != 100.0,
@@ -1121,23 +1143,22 @@ impl VideoUiConfig {
 
         // Lossless (unless a target size is being aimed at): the
         // engine treats an unset preset name as lossless encoding.
-        let (preset_name, quality) = if is_audio || !self.lossless
-        {
-            (Some("ironclad".to_string()), self.quality)
+        let (preset_name, quality) = if is_audio || !self.lossless_active() {
+            (Some("ironclad".to_string()), self.effective_quality())
         } else {
             (None, 101)
         };
 
         // Custom dimensions are post-transform output dimensions
         // (displayed_dimensions already accounts for rotation/crop).
-        let dimensions = if self.enable_dimensions {
+        let dimensions = if self.custom_dimensions_active() {
             self.displayed_dimensions(source_dims)
                 .map(|(w, h)| (w as f64, h as f64))
         } else {
             None
         };
 
-        let fps = if self.enable_fps {
+        let fps = if self.custom_fps_active() {
             Some(self.fps.to_string())
         } else {
             None
@@ -1383,10 +1404,7 @@ impl VideoUiConfig {
         }
     }
 
-    /// Plan a target-size encode into `cfg.target_size` (mirrors the
-    /// queue builder): estimates the quality size, then budgets the
-    /// bitrate (lowering dimensions/fps when needed). No-op unless
-    /// target-size mode is active and not lossless.
+    /// Budget bitrate, resolution and frame rate from the target and edited source.
     pub async fn plan_target_size(
         &self,
         app: &crate::core::host::AppHandle,
@@ -1401,7 +1419,7 @@ impl VideoUiConfig {
         };
 
         let is_audio = self.is_audio_output() || matches!(media.kind, crate::core::probe::MediaKind::Audio);
-        if self.mode != "targetSize" || (!is_audio && self.lossless) || cfg.convert_to_extension == "gif" {
+        if self.mode != "targetSize" || cfg.convert_to_extension == "gif" {
             return Ok(None);
         }
         let duration = media.duration_secs.unwrap_or(0.0);
@@ -1459,26 +1477,17 @@ impl VideoUiConfig {
                 video_bitrate: 0,
                 audio_bitrate: Some(plan.bitrate),
                 retry_on_cpu: false,
-                quality_first: false,
             });
-            return Ok(Some(SizeEstimate::UpTo(plan.size_in_bytes)));
+            return Ok(Some(SizeEstimate(plan.size_in_bytes)));
         }
 
-        let Some(base_dims) = cfg.dimensions.or(match (media.width, media.height) {
-            (Some(w), Some(h)) => Some((w as f64, h as f64)),
-            _ => None,
-        }) else {
+        let Some(source) = media.width.zip(media.height) else {
             return Err(crate::i18n::t("nativeUi.infoFailed").to_string());
         };
         if duration <= 0.0 {
             return Err(crate::i18n::t("clips.durationUnknown").to_string());
         }
-        let source_fps = media.fps;
-        let plan_dims = base_dims;
-        let plan_fps = match cfg.fps.as_deref().and_then(|f| f.parse::<f64>().ok()) {
-            Some(cf) => Some(source_fps.map_or(cf, |sf| cf.min(sf))),
-            None => source_fps,
-        };
+        let (width, height) = self.displayed_dimensions(Some(source)).unwrap_or(source);
         let plan_codec = cfg.video_codec.clone().or_else(|| {
             if cfg.convert_to_extension == "webm" {
                 Some("libvpx-vp9".to_string())
@@ -1500,86 +1509,40 @@ impl VideoUiConfig {
             1
         };
 
-        let est_size = {
-            let hw = settings.use_hardware_acceleration;
-            let mut ffmpeg = crate::core::ffmpeg::FFMPEG::new(app)?
-                .with_hardware_acceleration(Some(hw))
-                .with_cpu_thread_limit(cfg.cpu_threads);
-            ffmpeg
-                .estimate_video_size(&format!("estimate-{}", media.id), &*cfg, duration)
-                .await
-                .ok()
-        };
-
         let plan = plan_video_target_size(&VideoTargetSizeInput {
             target_size_in_mb: self.target_size_mb,
             duration_in_seconds: output_duration,
-            width: plan_dims.0,
-            height: plan_dims.1,
-            fps: plan_fps,
+            width: width as f64,
+            height: height as f64,
+            fps: media.fps,
             source_size_in_bytes: Some(media.size_bytes),
             source_duration_in_seconds: Some(duration),
             audio_track_count: track_count,
             audio_bitrate: cfg.audio_config.bitrate,
             video_codec: plan_codec,
-            quality_size_in_bytes: est_size,
         });
-        if !plan.fits_at_quality {
-            if plan.is_resolution_lowered {
-                cfg.dimensions = Some((plan.dimensions[0] as f64, plan.dimensions[1] as f64));
-            }
-            if let Some(fps_val) = plan.fps {
-                cfg.fps = Some((fps_val.round() as u32).to_string());
-            }
-            if cfg.audio_config.volume != 0 {
-                if let Some(ab) = plan.audio_bitrate {
-                    cfg.audio_config.bitrate = Some(ab);
-                }
-            }
-        }
-        cfg.target_size = Some(TargetSize {
-            size_in_bytes: plan.size_in_bytes,
-            video_bitrate: plan.video_bitrate,
-            audio_bitrate: None,
-            retry_on_cpu: settings.use_hardware_acceleration && settings.retry_target_size_on_cpu,
-            quality_first: plan.fits_at_quality,
-        });
-        Ok(Some(SizeEstimate::video(plan.size_in_bytes, plan.fits_at_quality, est_size)))
+        cfg.dimensions = plan.output_dimensions();
+        cfg.fps = plan.output_fps();
+        cfg.audio_config.bitrate = plan.audio_bitrate;
+        cfg.target_size = Some(plan.target(
+            settings.use_hardware_acceleration && settings.retry_target_size_on_cpu,
+        ));
+        Ok(Some(SizeEstimate(plan.size_in_bytes)))
     }
 }
-
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SizeEstimate {
-    About(u64),
-    UpTo(u64),
-}
+pub struct SizeEstimate(u64);
 
 impl SizeEstimate {
-    fn video(limit: u64, fits: bool, quality_bytes: Option<u64>) -> Self {
-        match quality_bytes {
-            Some(bytes) if fits => Self::About(bytes.min(limit)),
-            _ => Self::UpTo(limit),
-        }
-    }
-
     pub fn label(self) -> String {
         use crate::core::paths::format_bytes;
-        use crate::i18n::t_fmt;
-        match self {
-            Self::About(bytes) => t_fmt("preview.estimatedSize", "Estimated size: about {{size}}", &[("size", &format_bytes(bytes))]),
-            Self::UpTo(bytes) => t_fmt("preview.estimatedSizeUpTo", "Estimated size: up to {{size}}", &[("size", &format_bytes(bytes))]),
-        }
+        crate::i18n::t_fmt(
+            "preview.estimatedSizeUpTo",
+            "Estimated size: up to {{size}}",
+            &[("size", &format_bytes(self.0))],
+        )
     }
-}
-
-#[test]
-fn estimate_distinguishes_quality_from_bitrate_budget() {
-    use SizeEstimate::*;
-    assert_eq!(SizeEstimate::video(500, true, Some(300)), About(300));
-    assert_eq!(SizeEstimate::video(500, true, Some(501)), About(500));
-    assert_eq!(SizeEstimate::video(500, false, Some(600)), UpTo(500));
-    assert_eq!(SizeEstimate::video(500, true, None), UpTo(500));
 }
 
 #[cfg(test)]
@@ -1604,6 +1567,60 @@ mod tests {
             assert_eq!(tags["creationTime"].as_str(), (ext == "mp4").then_some(""));
             assert!(tags.get("title").is_none());
         }
+    }
+
+    #[tokio::test]
+    async fn target_size_overrides_remembered_lossless_during_planning_and_export() {
+        use crate::core::tools::{tool_command, BundledTool};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.mov");
+        assert!(tool_command(BundledTool::Ffmpeg)
+            .unwrap()
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=320x180:d=1:r=24",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "ultrafast"
+            ])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success());
+        let media = crate::core::probe::probe_details(path).unwrap();
+        let app = crate::core::host::AppHandle::new();
+        let settings = crate::core::settings::DomainSettings {
+            use_hardware_acceleration: false,
+            ..Default::default()
+        };
+        let mut ui = VideoUiConfig::default();
+        ui.lossless = true;
+        ui.mode = "targetSize".into();
+        ui.target_size_mb = 2.;
+        let preset = ui.to_preset_settings();
+        assert_eq!(preset["shouldUseTargetSize"], true);
+        assert_eq!(preset["shouldDisableCompression"], false);
+        let mut cfg = ui.to_domain_config(&media, &settings);
+        assert!(cfg.preset_name.is_some());
+        assert_eq!(cfg.quality, ui.quality);
+        ui.plan_target_size(&app, &media, &settings, &mut cfg)
+            .await
+            .unwrap();
+        assert_eq!(cfg.target_size.unwrap().size_in_bytes, 2_000_000);
+
+        ui.mode = "quality".into();
+        let mut cfg = ui.to_domain_config(&media, &settings);
+        assert!(cfg.preset_name.is_none());
+        ui.plan_target_size(&app, &media, &settings, &mut cfg)
+            .await
+            .unwrap();
+        assert!(cfg.target_size.is_none());
+        assert_eq!(ui.to_preset_settings()["shouldDisableCompression"], true);
     }
 
     #[test]

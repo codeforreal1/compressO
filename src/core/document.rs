@@ -2460,7 +2460,7 @@ fn normalize_document_extension(ext: &str, input_ext: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::core::domain::DocumentTargetSize;
     use lopdf::content::Operation;
@@ -2489,7 +2489,7 @@ mod tests {
         }
     }
 
-    fn build_synthetic_pdf(
+    pub(in crate::core) fn build_synthetic_pdf(
         path: &Path,
         page_count: usize,
         img_w: u32,

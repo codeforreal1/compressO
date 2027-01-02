@@ -265,10 +265,6 @@ pub struct TargetSize {
     /// Encodes again (when the size was missed) on the CPU, not the graphics card
     #[serde(default)]
     pub retry_on_cpu: bool,
-    /// Encoded at its quality first (its estimated size fits), & at the bitrate only when that
-    /// came out larger
-    #[serde(default)]
-    pub quality_first: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! Headless, WebView-independent runner for the unified `drop_queue` (dropped items, clipboard
 //! items, watched folders, CLI jobs, and MCP jobs). Runs three concurrent lanes (`video`, `audio`,
 //! `image`) using `core::settings`, `core::presets`, `core::planning`, `core::contract`, and the
-//! window-optional `core` encoders (`compress_media_batch_headless`, `FFPROBE`, `FFMPEG`).
+//! window-optional `core` encoders (`compress_media_batch_headless`, `FFPROBE`).
 
 use crate::sys::fs_ops::SourceStamp;
 use std::collections::HashMap;
@@ -10,8 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use nanoid::nanoid;
-use serde_json::{json, Value};
+use serde_json::Value;
 use crate::core::host::{AppHandle, EventListenerGuard};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -24,7 +23,6 @@ use crate::core::domain::{
     MediaTransformHistory, MonoSource, SvgConfig, TargetSize,
     VideoClipsConfig, VideoCompressionConfig, VideoTrimSegment,
 };
-use crate::core::ffmpeg::FFMPEG;
 use crate::core::ffprobe::FFPROBE;
 use crate::core::image_dynamic_range::{
     inspect_source, DynamicRange, ImageDynamicRangeConfig, ImageDynamicRangeInfo,
@@ -71,12 +69,7 @@ const LANES: [Lane; 4] = [Lane::Video, Lane::Audio, Lane::Image, Lane::Document]
 
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
 static IS_RUN_REQUESTED: AtomicBool = AtomicBool::new(false);
-static QUALITY_ESTIMATES: OnceLock<Mutex<HashMap<String, u64>>> = OnceLock::new();
 static TOP_FOLDERS: OnceLock<AsyncMutex<HashMap<String, String>>> = OnceLock::new();
-
-fn quality_estimates() -> &'static Mutex<HashMap<String, u64>> {
-    QUALITY_ESTIMATES.get_or_init(|| Mutex::new(HashMap::new()))
-}
 
 fn top_folders_cache() -> &'static AsyncMutex<HashMap<String, String>> {
     TOP_FOLDERS.get_or_init(|| AsyncMutex::new(HashMap::new()))
@@ -743,6 +736,25 @@ async fn prepare_queue_item(
     .await
 }
 
+fn queue_output_duration_ms(
+    duration: Option<f64>,
+    speed: Option<f32>,
+    item: &DropQueueItem,
+    target_size: bool,
+) -> f64 {
+    let mut seconds = duration.unwrap_or_default();
+    if target_size {
+        let segments: &[VideoTrimSegment] = item.cli_job.as_ref()
+            .and_then(|job| job.trim_segments.as_deref())
+            .unwrap_or_default();
+        let kept: f64 = segments.iter().map(|s| (s.end - s.start).max(0.0)).sum();
+        if kept > 0.0 {
+            seconds = kept;
+        }
+    }
+    seconds * 1000.0 / f64::from(speed.unwrap_or(1.0)).clamp(0.25, 4.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn prepare_audio_item(
     app_handle: &AppHandle,
@@ -827,10 +839,7 @@ async fn prepare_audio_item(
     strip_metadata &= !edits.keep_metadata;
     let metadata_config = edits.metadata;
 
-    let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
-    if let Some(spd) = speed {
-        output_duration_ms /= (spd as f64).clamp(0.25, 4.0);
-    }
+    let output_duration_ms = queue_output_duration_ms(duration, speed, item, should_use_target_size);
 
     let target_size = if should_use_target_size {
         if !planning::supports_audio_target_size(&output_ext, audio_config.audio_codec.as_deref()) {
@@ -872,7 +881,6 @@ async fn prepare_audio_item(
             video_bitrate: 0,
             audio_bitrate: Some(plan.bitrate),
             retry_on_cpu: false,
-            quality_first: false,
         })
     } else {
         None
@@ -1097,10 +1105,7 @@ async fn prepare_video_item(
     let subtitles_config = edits.subtitles;
     let watermark = edits.watermark.filter(|_| !is_audio_output_ext(&convert_to_ext));
 
-    let mut output_duration_ms = duration.unwrap_or(0.0) * 1000.0;
-    if let Some(spd) = speed {
-        output_duration_ms /= (spd as f64).clamp(0.25, 4.0);
-    }
+    let mut output_duration_ms = queue_output_duration_ms(duration, speed, item, should_use_target_size);
     if convert_to_ext == "gif" {
         output_duration_ms *= 2.0;
     }
@@ -1187,14 +1192,12 @@ async fn prepare_video_item(
                 video_bitrate: 0,
                 audio_bitrate: Some(plan.bitrate),
                 retry_on_cpu: false,
-                quality_first: false,
             });
-        } else if let (Some(dur), Some(base_dims)) = (duration.filter(|d| *d > 0.0), out_dims_after_transform) {
-            let plan_dims = final_dimensions.unwrap_or(base_dims);
-            let plan_fps = match custom_fps {
-                Some(cf) => Some(source_fps.map_or(cf, |sf| cf.min(sf))),
-                None => source_fps,
-            };
+        } else {
+            let dur = duration.filter(|d| *d > 0.0)
+                .ok_or_else(|| crate::i18n::t("clips.durationUnknown").to_string())?;
+            let plan_dims = out_dims_after_transform
+                .ok_or_else(|| crate::i18n::t("nativeUi.infoFailed").to_string())?;
             let plan_codec = video_codec.clone().or_else(|| {
                 if container == "webm" {
                     Some(String::from("libvpx-vp9"))
@@ -1209,82 +1212,32 @@ async fn prepare_video_item(
             } else {
                 1
             };
-            let quality_cfg = VideoCompressionConfig {
-                video_id: item.id.clone(),
-                video_path: item.path.clone(),
-                convert_to_extension: convert_to_ext.clone(),
-                preset_name: Some(String::from("ironclad")),
-                audio_config: audio_config.clone(),
-                quality,
-                dimensions: final_dimensions,
-                fps: final_fps.clone(),
-                video_codec: video_codec.clone(),
-                transform_history: transform_history.clone(),
-                watermark: watermark.clone(),
-                strip_metadata: Some(strip_metadata),
-                metadata_config: metadata_config.clone(),
-                custom_thumbnail_path: custom_thumbnail_path.clone(),
-                should_enable_custom_thumbnail,
-                trim_segments: item.cli_job.as_ref().and_then(|job| job.trim_segments.clone()),
-                subtitles_config: subtitles_config.clone(),
-                speed,
-                target_size: None,
-                dynamic_range: dynamic_range.clone(),
-                use_hardware_acceleration: Some(hw_accel),
-                cpu_threads,
-                clips: None,
-            };
-            let est_size = estimate_quality_size_cached(
-                app_handle,
-                &quality_cfg,
-                dur,
-                hw_accel,
-                cpu_threads,
-            )
-            .await;
-
             let plan = plan_video_target_size(&VideoTargetSizeInput {
                 target_size_in_mb: target_size_mb,
                 duration_in_seconds: output_duration_ms / 1000.0,
                 width: plan_dims.0,
                 height: plan_dims.1,
-                fps: plan_fps,
+                fps: source_fps,
                 source_size_in_bytes: Some(metadata.size),
                 source_duration_in_seconds: Some(dur),
                 audio_track_count: track_count,
                 audio_bitrate: audio_config.bitrate,
                 video_codec: plan_codec,
-                quality_size_in_bytes: est_size,
             });
-            if !plan.fits_at_quality {
-                if plan.is_resolution_lowered {
-                    final_dimensions = Some((plan.dimensions[0] as f64, plan.dimensions[1] as f64));
-                }
-                if let Some(fps_val) = plan.fps {
-                    final_fps = Some((fps_val.round() as u32).to_string());
-                }
-                if audio_config.volume != 0 {
-                    if let Some(ab) = plan.audio_bitrate {
-                        audio_config.bitrate = Some(ab);
-                    }
-                }
-            }
-            target_size = Some(TargetSize {
-                size_in_bytes: plan.size_in_bytes,
-                video_bitrate: plan.video_bitrate,
-                audio_bitrate: None,
-                retry_on_cpu: hw_accel && retry_cpu,
-                quality_first: plan.fits_at_quality,
-            });
+            final_dimensions = plan.output_dimensions();
+            final_fps = plan.output_fps();
+            audio_config.bitrate = plan.audio_bitrate;
+            target_size = Some(plan.target(hw_accel && retry_cpu));
         }
     }
 
-    let (effective_preset_name, effective_quality) =
-        if is_audio_output_ext(&convert_to_ext) || target_size.is_some() || !should_disable_compression {
-            (Some(String::from("ironclad")), quality)
-        } else {
-            (None, 101)
-        };
+    let (effective_preset_name, effective_quality) = if target_size.is_some() {
+        (Some(String::from("ironclad")), planning::DEFAULT_VIDEO_QUALITY)
+    } else if is_audio_output_ext(&convert_to_ext) || !should_disable_compression {
+        (Some(String::from("ironclad")), quality)
+    } else {
+        (None, 101)
+    };
 
     let (preset_output, preset_name) =
         resolve_output_for_item(&preset, &preset_id, contract.as_ref(), settings, presets);
@@ -1680,41 +1633,6 @@ fn resolve_output_for_item(
         let resolved = resolve_preset_output(Some(preset_id), presets, settings);
         (resolved, None)
     }
-}
-
-async fn estimate_quality_size_cached(
-    app_handle: &AppHandle,
-    config: &VideoCompressionConfig,
-    duration: f64,
-    hw_accel: bool,
-    cpu_threads: Option<usize>,
-) -> Option<u64> {
-    let mut key_val = serde_json::to_value(config).ok()?;
-    if let Some(obj) = key_val.as_object_mut() {
-        obj.remove("videoId");
-        obj.insert(String::from("useHardwareAcceleration"), json!(hw_accel));
-    }
-    let key = key_val.to_string();
-    if let Ok(cache) = quality_estimates().lock() {
-        if let Some(&cached) = cache.get(&key) {
-            return Some(cached);
-        }
-    }
-    let mut ffmpeg = FFMPEG::new(app_handle)
-        .ok()?
-        .with_hardware_acceleration(Some(hw_accel))
-        .with_cpu_thread_limit(cpu_threads);
-    let est = ffmpeg
-        .estimate_video_size(&format!("estimate-{}", nanoid!()), config, duration)
-        .await
-        .ok()?;
-    if let Ok(mut cache) = quality_estimates().lock() {
-        if cache.len() > 256 {
-            cache.clear();
-        }
-        cache.insert(key, est);
-    }
-    Some(est)
 }
 
 #[derive(Clone)]
@@ -2604,6 +2522,17 @@ mod tests {
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
     }
 
+    pub(super) fn sample_queue_item() -> DropQueueItem {
+        DropQueueItem {
+            id: "sample".into(), path: String::new(), relative_dir: String::new(),
+            group_id: String::new(), batch_id: String::new(), status: DropQueueItemStatus::Waiting,
+            queue_order: 0, progress: 0.0, original_size: None, output_size: None, saved_path: None,
+            page_retry: None, saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
+            message: None, is_access_denied: false, needs_save_location: false, watch_folder_id: None,
+            watch_folder_name: None, cli_job: None, reason: None, error: None,
+        }
+    }
+
     #[tokio::test]
     async fn document_preset_is_shared_by_drop_watch_and_command_jobs() {
         use crate::core::drop_queue::{CliJob, CliPresetIds};
@@ -2629,14 +2558,7 @@ mod tests {
         };
         let cli = crate::core::contract::build_cli_settings_json(&presets, &settings);
         assert_eq!(cli["watchedFolders"][0]["presetIds"]["document"], "pages");
-        let mut item = DropQueueItem {
-            id: "sample".into(), path: String::new(), relative_dir: String::new(),
-            group_id: String::new(), batch_id: String::new(), status: DropQueueItemStatus::Waiting,
-            queue_order: 0, progress: 0.0, original_size: None, output_size: None, saved_path: None,
-            page_retry: None, saved_paths: vec![], replaced_original: false, output_paths: vec![], clip_count: 0,
-            message: None, is_access_denied: false, needs_save_location: false, watch_folder_id: None,
-            watch_folder_name: None, cli_job: None, reason: None, error: None,
-        };
+        let mut item = sample_queue_item();
         for source in ["drop", "watch", "command"] {
             item.watch_folder_id = (source == "watch").then(|| "inbox".into());
             item.cli_job = (source == "command").then(|| CliJob {
@@ -2709,3 +2631,6 @@ mod tests {
         assert_eq!(get_output_file_name("readme", "", None), "readme");
     }
 }
+
+#[cfg(test)]
+mod compression_regression;

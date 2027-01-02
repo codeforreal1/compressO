@@ -761,7 +761,20 @@ mod tests {
         let validated = validate_and_normalize_contract(&input, ValidationMode::Preset, true);
         assert!(validated.ok, "errors: {:?}", validated.errors);
         let normalized = validated.contract.unwrap();
+        assert!(normalized["settings"]["video"]["resolution"].is_null());
+        assert!(normalized["settings"]["video"]["fps"].is_null());
+        assert_eq!(normalized["settings"]["video"]["codec"], "h264");
+        assert_eq!(normalized["settings"]["speed"], 1.5);
         let preset = translate::contract_to_preset(String::from("v1"), &normalized);
+        assert_eq!(translate::preset_to_contract(&preset), normalized);
+
+        let mut manual = input;
+        manual["settings"]["compression"] = json!({"mode":"quality","quality":9});
+        let normalized = validate_and_normalize_contract(&manual, ValidationMode::Preset, true)
+            .contract.unwrap();
+        assert_eq!(normalized["settings"]["video"]["resolution"], "720p");
+        assert_eq!(normalized["settings"]["video"]["fps"], 30);
+        let preset = translate::contract_to_preset(String::from("v2"), &normalized);
         assert_eq!(translate::preset_to_contract(&preset), normalized);
     }
 

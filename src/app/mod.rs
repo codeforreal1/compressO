@@ -4948,11 +4948,24 @@ impl CompressoApp {
                                                 let cfg = &mut app.video_config;
                                                 if !cfg.custom_metadata.is_empty() || cfg.enable_custom_thumbnail
                                                     || cfg.enable_watermark || cfg.enable_subtitles
+                                                    || cfg.enable_trim || cfg.enable_transform
+                                                    || cfg.enable_audio_tracks || !cfg.external_audio_tracks.is_empty()
                                                 {
                                                     first.video_config = cfg.clone();
                                                     first.is_config_dirty = true;
                                                 }
-                                                cfg.clear_file_edits();
+                                                if original.kind == MediaKind::Audio {
+                                                    *cfg = app.batch.common_video_config.clone();
+                                                } else {
+                                                    cfg.clear_file_edits();
+                                                    cfg.enable_transform = false;
+                                                    cfg.crop = None;
+                                                    cfg.enable_trim = false;
+                                                    cfg.trim_segments.clear();
+                                                    cfg.enable_audio_tracks = false;
+                                                    cfg.selected_audio_tracks.clear();
+                                                    cfg.external_audio_tracks.clear();
+                                                }
                                             }
                                             MediaKind::Image if app.image_config.enable_watermark => {
                                                 first.image_config = app.image_config.clone();

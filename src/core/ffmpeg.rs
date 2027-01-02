@@ -1244,9 +1244,7 @@ impl FFMPEG {
             }
         }
         let target_size = target_size.filter(|_| preset_name.is_some() && !is_gif_target);
-        // Encoded at its bitrate from the start, unless the quality is tried first (it is encoded at
-        // a bitrate only when that came out larger, see `TargetSize::quality_first`)
-        let bitrate_target = target_size.filter(|target| !is_audio_target && !target.quality_first);
+        let bitrate_target = target_size.filter(|_| !is_audio_target);
         let target_bitrate_args: Vec<String> = bitrate_target
             .map(|target| bitrate_args(target.video_bitrate))
             .unwrap_or_default();
@@ -1998,8 +1996,6 @@ impl FFMPEG {
         loop {
             super::compression_job::check()?;
             let is_retry = size_attempt > 0;
-            // The first encode is at the quality when its estimated size fits
-            let is_quality_round = !is_retry && target_size.is_some_and(|t| t.quality_first);
             // "Reach target sizes without acceleration": retries skip the graphics card, as the CPU
             // keeps to a bitrate much more closely (the first encode is still on the graphics card)
             let retry_on_cpu = is_retry && target_size.is_some_and(|target| target.retry_on_cpu);
@@ -2039,7 +2035,6 @@ impl FFMPEG {
             let mut on_graphics_card = false;
             let attempt_count = round_attempts.len();
             let use_cpu_two_pass = target_size.is_some()
-                && !is_quality_round
                 && !is_audio_target
                 && !is_gif_target
                 && self.input_range.is_none()
@@ -2223,14 +2218,10 @@ impl FFMPEG {
                 .map(|metadata| metadata.len())
                 .unwrap_or(0);
             log::info!(
-                "[ffmpeg] target size {} bytes: {} bytes {} on the {}",
+                "[ffmpeg] target size {} bytes: {} bytes at {} kbit/s on the {}",
                 target.size_in_bytes,
                 output_size,
-                if is_quality_round {
-                    "at the quality".to_string()
-                } else {
-                    format!("at {} kbit/s", bitrate)
-                },
+                bitrate,
                 if on_graphics_card { "graphics card" } else { "CPU" }
             );
             let candidate = output_file.with_file_name(format!(
@@ -2240,24 +2231,17 @@ impl FFMPEG {
             if std::fs::rename(&output_file, &candidate).is_ok() {
                 candidates.push((candidate, output_size));
             }
-            if !is_quality_round {
-                samples.push(SizeSample {
-                    on_graphics_card,
-                    bitrate,
-                    size: output_size,
-                });
-            }
+            samples.push(SizeSample {
+                on_graphics_card,
+                bitrate,
+                size: output_size,
+            });
 
-            // Done when the quality fits, or an output is close under the size
             let is_close = candidates.iter().any(|(_, size)| {
                 *size <= target.size_in_bytes
                     && *size as f64 >= target.size_in_bytes as f64 * TARGET_SIZE_CLOSE
             });
-            if (is_quality_round && output_size <= target.size_in_bytes)
-                || is_close
-                || output_size == 0
-                || size_attempt >= MAX_TARGET_SIZE_RETRIES
-            {
+            if is_close || output_size == 0 || size_attempt >= MAX_TARGET_SIZE_RETRIES {
                 break;
             }
             let next_on_graphics_card = hardware_encoder.is_some() && !target.retry_on_cpu;

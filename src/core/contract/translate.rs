@@ -509,11 +509,9 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
                     Value::String(internal.to_string()),
                 );
             }
-            map.insert(
-                String::from("shouldEnableCustomFPS"),
-                Value::Bool(!settings["video"]["fps"].is_null()),
-            );
-            if !settings["video"]["fps"].is_null() {
+            let custom_fps = comp_mode != "targetSize" && !settings["video"]["fps"].is_null();
+            map.insert(String::from("shouldEnableCustomFPS"), Value::Bool(custom_fps));
+            if custom_fps {
                 map.insert(String::from("customFPS"), settings["video"]["fps"].clone());
             }
             map.insert(
@@ -564,7 +562,7 @@ pub fn contract_to_preset(id: String, contract: &Value) -> StoredPreset {
             );
             map.insert(
                 String::from("resolution"),
-                contract_to_resolution(&settings["video"]["resolution"]),
+                if comp_mode == "targetSize" { Value::Null } else { contract_to_resolution(&settings["video"]["resolution"]) },
             );
             map.insert(
                 String::from("transform"),
@@ -724,7 +722,8 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
             } else {
                 Value::Null
             };
-            let fps = if s.get("shouldEnableCustomFPS").and_then(|v| v.as_bool()).unwrap_or(false) {
+            let target = compression["mode"] == "targetSize";
+            let fps = if !target && s.get("shouldEnableCustomFPS").and_then(|v| v.as_bool()).unwrap_or(false) {
                 s.get("customFPS").cloned().unwrap_or(Value::Null)
             } else {
                 Value::Null
@@ -761,7 +760,7 @@ pub fn preset_to_contract(preset: &StoredPreset) -> Value {
                 "metadata": { "mode": metadata_mode },
                 "video": {
                     "codec": codec,
-                    "resolution": resolution_to_contract(s.get("resolution").unwrap_or(&Value::Null)),
+                    "resolution": if target { Value::Null } else { resolution_to_contract(&s["resolution"]) },
                     "fps": fps,
                     "transform": transform_to_contract(s.get("transform").unwrap_or(&Value::Null)),
                     "hdr": hdr_to_contract(s.get("dynamicRange").unwrap_or(&Value::Null)),

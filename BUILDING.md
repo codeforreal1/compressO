@@ -49,6 +49,21 @@ On macOS and Windows, append `blur` to the gallery command to open the side-by-s
 Development builds resolve the [bundled tools](bin) for the current platform.
 Keep the pinned files intact. See [tool bundles](docs/tool-bundles.md).
 
+### Compression regression tests
+
+Run `make test-compression` to see measured output sizes and encoder choices.
+The equivalent Cargo command is `cargo test --locked --workspace compression_regression -- --nocapture`.
+The tests generate media offline, encode it in temporary profiles, then inspect
+the resulting files. The workspace tests include these checks on every release
+runner. A failure blocks the release build.
+
+When fixing a compression bug, reproduce the failure in the
+[regression suite](src/core/queue_runner/compression_regression.rs) and check the
+neighboring modes with the same input. Include the actual file size, streams or
+decoded content in the assertions where possible. Hardware requests can fall
+back to software. Check the reported encoder modes before claiming hardware
+coverage. Test the packaged UI and platform integrations separately.
+
 ## Where to make changes
 
 | Directory | Responsibility |

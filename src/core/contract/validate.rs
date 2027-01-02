@@ -1494,6 +1494,11 @@ fn validate_video_settings(
     let audio_codec = audio["codec"].as_str();
     let audio_vol = as_finite_f64(&audio["volumePercent"]).unwrap_or(100.0);
     let is_audio_fmt = fmt_str.is_some_and(|f| AUDIO_OUTPUT_FORMATS.contains(&f));
+    // Legacy video presets may supply both manual geometry and a size budget.
+    if comp_mode == "targetSize" && !is_audio_fmt {
+        resolution = Value::Null;
+        fps = Value::Null;
+    }
 
     if fmt_str == Some("gif") {
         if comp_mode == "targetSize" {

@@ -104,7 +104,8 @@ impl StoredPreset {
             .get("shouldUseTargetSize")
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
-        if lossless {
+        let automatic_video = self.media_type == "video" && use_target;
+        if lossless && !automatic_video {
             parts.push(t_or("common.lossless", "Lossless").to_string());
         } else if use_target {
             if let Some(mb) = self.settings.get("targetSizeInMB").and_then(|v| v.as_f64()) {
@@ -131,23 +132,25 @@ impl StoredPreset {
                 }
             }
         }
-        if let Some(res_num) = self.settings.get("resolution").and_then(|v| v.as_u64()) {
-            if res_num > 0 {
-                parts.push(t_fmt("presets.summary.resolution", "{{size}} px longer side", &[("size", &res_num.to_string())]));
+        if !automatic_video {
+            if let Some(res_num) = self.settings.get("resolution").and_then(|v| v.as_u64()) {
+                if res_num > 0 {
+                    parts.push(t_fmt("presets.summary.resolution", "{{size}} px longer side", &[("size", &res_num.to_string())]));
+                }
+            } else if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
+                if !res.is_empty() && res != "same" && res != "original" {
+                    parts.push(res.to_string());
+                }
             }
-        } else if let Some(res) = self.settings.get("resolution").and_then(|v| v.as_str()) {
-            if !res.is_empty() && res != "same" && res != "original" {
-                parts.push(res.to_string());
-            }
-        }
-        if self
-            .settings
-            .get("shouldEnableCustomFPS")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
-            if let Some(fps) = self.settings.get("customFPS").and_then(|v| v.as_u64()) {
-                parts.push(t_fmt("presets.summary.fps", "{{fps}} FPS", &[("fps", &fps.to_string())]));
+            if self
+                .settings
+                .get("shouldEnableCustomFPS")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false)
+            {
+                if let Some(fps) = self.settings.get("customFPS").and_then(|v| v.as_u64()) {
+                    parts.push(t_fmt("presets.summary.fps", "{{fps}} FPS", &[("fps", &fps.to_string())]));
+                }
             }
         }
         if self
