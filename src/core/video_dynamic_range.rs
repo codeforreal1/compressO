@@ -22,6 +22,7 @@ pub struct VideoColor {
     pub primaries: Option<String>,
     pub matrix: Option<String>,
     pub range: Option<String>,
+    pub width: u32,
     pub height: u32,
     /// Dolby Vision profile, when the stream has a Dolby Vision configuration
     pub dolby_vision_profile: Option<u32>,
@@ -36,6 +37,7 @@ impl From<&VideoStream> for VideoColor {
             primaries: stream.color_primaries.clone(),
             matrix: stream.color_space.clone(),
             range: stream.color_range.clone(),
+            width: stream.width,
             height: stream.height,
             dolby_vision_profile: None,
         }
@@ -450,6 +452,7 @@ mod tests {
                 primaries: Some("bt2020".into()),
                 matrix: Some("bt2020nc".into()),
                 range: Some("tv".into()),
+                width: 64,
                 height: 64,
                 dolby_vision_profile: None,
             };

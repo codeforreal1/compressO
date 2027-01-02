@@ -329,10 +329,10 @@ impl SettingsDialog {
                 ))
                 .into_any_element(),
             settings_row(
-                t_or("settings.general.performance.cpuThreadLimit.title", "Maximum CPU cores"),
+                t_or("settings.general.performance.cpuThreadLimit.title", "CPU thread limit"),
                 t_or(
                     "settings.general.performance.cpuThreadLimit.description",
-                    "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
+                    "Limits CPU threads separately for decoding, filtering and software encoding. Total CPU usage can vary.",
                 ),
                 RowKind::Standard,
                 tokens,

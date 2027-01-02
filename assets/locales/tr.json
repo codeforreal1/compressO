@@ -127,8 +127,8 @@
           "description": "Yalnızca \"Hedef boyut\" için geçerlidir. Bir video hedef boyutunu tutturamazsa donanım hızlandırma olmadan yeniden sıkıştırılır; bu daha yavaştır ama boyuta daha yakındır."
         },
         "cpuThreadLimit": {
-          "title": "Maksimum CPU çekirdeği",
-          "description": "FFmpeg'in CPU'da kodlarken kullanacağı CPU çekirdeği sayısını sınırlar. Varsayılan olarak tüm çekirdekler kullanılır.",
+          "title": "CPU iş parçacığı sınırı",
+          "description": "Video çözme, filtreleme ve yazılımla kodlama aşamalarının her birinde iş parçacığı sayısını sınırlar. Toplam CPU kullanımı değişebilir.",
           "all": "Tümü",
           "cores_one": "{{count}}",
           "cores_other": "{{count}}"
@@ -1154,6 +1154,10 @@
     "failed": "Sıkıştırma sırasında bir sorun oluştu.",
     "process": "İşle",
     "cannotReconfigureReplaced": "Orijinal dosyalar değiştirildiği için ayarları artık değiştirilemez.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Bu video için donanım kodlaması kullanılamıyor. CPU kullanılıyor.",
+    "encoderSizeFallback": "Bu çözünürlükte donanım kodlaması kullanılamıyor. CPU kullanılıyor.",
     "retryingOnCpu": "CPU ile yeniden deneniyor ({{pass}}. geçiş)…",
     "retryingTargetSize": "Hedef boyuta ayarlanıyor ({{pass}}. geçiş)…",
     "noOutput": "Sıkıştırma sonucunda dosya oluşturulmadı.",

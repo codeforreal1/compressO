@@ -114,6 +114,7 @@ pub struct BatchItemState {
     pub started_at: Option<Instant>,
     finished_at: Option<Instant>,
     pub progress: f32,
+    encoder_mode: Option<crate::core::ffmpeg::EncoderMode>,
     pub target_size_round: Option<u32>,
     pub is_completed: bool,
     pub is_failed: bool,
@@ -135,6 +136,7 @@ impl Default for BatchItemState {
             started_at: None,
             finished_at: None,
             progress: 0.0,
+            encoder_mode: None,
             target_size_round: None,
             is_completed: false,
             is_failed: false,
@@ -814,6 +816,7 @@ impl CompressoApp {
             item.progress = 0.0;
             item.started_at = None;
             item.finished_at = None;
+            item.encoder_mode = None;
             item.target_size_round = None;
             item.is_completed = false;
             item.is_failed = false;
@@ -915,6 +918,7 @@ impl CompressoApp {
             item.progress = 0.0;
             item.started_at = None;
             item.finished_at = None;
+            item.encoder_mode = None;
             item.target_size_round = None;
             item.is_completed = false;
             item.is_failed = false;
@@ -958,6 +962,7 @@ impl CompressoApp {
             }
         }
 
+        let mut encoder_status = super::encoder_status::EncoderStatus::watch(batch_id.clone());
         let live_poll = live.clone();
         let poll_id = batch_id.clone();
         cx.spawn(async move |this, cx| loop {
@@ -970,6 +975,14 @@ impl CompressoApp {
                         return false;
                     }
                     let mut dirty = false;
+                    if !app.is_cancelling {
+                        encoder_status.poll(cx, |id, mode| {
+                            if let Some(item) = app.batch.items.get_mut(&id) {
+                                item.encoder_mode = Some(mode);
+                                dirty = true;
+                            }
+                        });
+                    }
                     if let Ok(mut guard) = live_poll.lock() {
                         for (id, p) in guard.progress.drain() {
                             if let Some(it) = app.batch.items.get_mut(&id).filter(|it| !it.is_completed) {
@@ -2571,6 +2584,9 @@ impl CompressoApp {
                             primary,
                         )),
                 )
+                .when_some(item.and_then(|it| it.encoder_mode).filter(|_| is_item_comp), |d, mode| {
+                    d.child(super::encoder_status::badge(mode))
+                })
                 .when_some(round.filter(|_| is_item_comp), |d, r| {
                     d.child(
                         div()

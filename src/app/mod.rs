@@ -4,6 +4,7 @@
 //! Keeps `--gallery` permanently available for component parity inspection.
 
 mod batch_screen;
+mod encoder_status;
 mod result_overlay;
 mod header;
 mod media_info;
@@ -272,6 +273,7 @@ pub struct CompressoApp {
     /// Coarse progress for the video backdrop and system status. The dial
     /// interpolates `compression_progress` independently on animation frames.
     pub display_progress: f32,
+    encoder_mode: Option<crate::core::ffmpeg::EncoderMode>,
     /// Live target-size retry state `(pass, on_cpu)` from `target-size-retry` events.
     pub target_size_retry: Option<(u32, bool)>,
     estimated_output: Option<video_ui_config::SizeEstimate>,
@@ -659,6 +661,7 @@ impl CompressoApp {
             is_compressing: false,
             compression_progress: 0.0,
             display_progress: 0.0,
+            encoder_mode: None,
             target_size_retry: None,
             estimated_output: None,
             compression_output: None,
@@ -1327,6 +1330,7 @@ impl CompressoApp {
         self.is_compressing = false;
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.encoder_mode = None;
         self.target_size_retry = None;
         self.estimated_output = None;
         self.completion_overlay = None;
@@ -3524,6 +3528,7 @@ impl CompressoApp {
         self.cancel_waveform_inflight();
         self.compression_progress = 0.0;
         self.display_progress = 0.0;
+        self.encoder_mode = None;
         self.target_size_retry = None;
         self.estimated_output = None;
         self.completion_overlay = None;
@@ -3637,6 +3642,7 @@ impl CompressoApp {
         }
 
         // Poll progress smoothly on the foreground task while FFmpeg runs on background executor
+        let mut encoder_status = encoder_status::EncoderStatus::watch(media.id.clone());
         let retry_bits = Arc::new(AtomicU32::new(0));
         let retry_read = retry_bits.clone();
         let prog_read = progress_bits.clone();
@@ -3655,10 +3661,14 @@ impl CompressoApp {
                 };
                 let keep_going = this
                     .update(cx, |app, cx| {
-                        if !app.is_compressing {
+                        if !app.is_compressing || app.comp_generation != comp_gen || app.is_cancelling {
                             return false;
                         }
                         let mut changed = false;
+                        encoder_status.poll(cx, |_, mode| {
+                            app.encoder_mode = Some(mode);
+                            changed = true;
+                        });
                         if app.target_size_retry != retry_state {
                             app.target_size_retry = retry_state;
                             changed = true;
@@ -3881,6 +3891,7 @@ impl CompressoApp {
 
             let _ = this.update(cx, |app, cx| {
                 app.is_compressing = false;
+                app.encoder_mode = None;
                 app.target_size_retry = None;
                 app.estimated_output = None;
                 app.cancel_flag = None;

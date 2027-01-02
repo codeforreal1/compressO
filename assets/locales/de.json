@@ -127,8 +127,8 @@
           "description": "Gilt nur für „Zielgröße“. Wenn ein Video seine Zielgröße verfehlt, wird es ohne Hardwarebeschleunigung erneut komprimiert. Das ist langsamer, trifft die Größe aber genauer."
         },
         "cpuThreadLimit": {
-          "title": "Maximale CPU-Kerne",
-          "description": "Begrenzt, wie viele CPU-Kerne FFmpeg bei der Codierung auf der CPU verwendet. Standardmäßig werden alle Kerne verwendet.",
+          "title": "CPU-Thread-Limit",
+          "description": "Begrenzt die Threads je Arbeitsschritt beim Decodieren, Filtern und Software-Encodieren von Videos. Die CPU-Gesamtlast kann variieren.",
           "all": "Alle",
           "cores_one": "{{count}}",
           "cores_other": "{{count}}"
@@ -1154,6 +1154,10 @@
     "failed": "Bei der Komprimierung ist ein Fehler aufgetreten.",
     "process": "Verarbeiten",
     "cannotReconfigureReplaced": "Die Originale wurden ersetzt. Ihre Einstellungen können nicht mehr geändert werden.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Für dieses Video ist keine Hardwarecodierung verfügbar. Die CPU übernimmt die Codierung.",
+    "encoderSizeFallback": "Für diese Auflösung ist keine Hardwarecodierung verfügbar. Die CPU übernimmt die Codierung.",
     "retryingOnCpu": "Erneuter Versuch mit CPU (Durchlauf {{pass}})…",
     "retryingTargetSize": "Anpassung an Zielgröße (Durchlauf {{pass}})…",
     "noOutput": "Die Komprimierung hat keine Datei erzeugt.",

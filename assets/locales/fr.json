@@ -127,8 +127,8 @@
           "description": "S’applique uniquement à « Taille cible ». Lorsqu’une vidéo manque sa taille cible, elle est compressée à nouveau sans accélération matérielle, ce qui est plus lent mais plus proche de la taille."
         },
         "cpuThreadLimit": {
-          "title": "Nombre maximal de cœurs CPU",
-          "description": "Limite le nombre de cœurs CPU utilisés par FFmpeg lors de l’encodage sur le processeur. Tous les cœurs sont utilisés par défaut.",
+          "title": "Limite de threads CPU",
+          "description": "Limite les threads par étape de décodage, de filtrage et d’encodage logiciel des vidéos. La charge totale du processeur peut varier.",
           "all": "Tous",
           "cores_many": "{{count}}",
           "cores_one": "{{count}}",
@@ -1169,6 +1169,10 @@
     "failed": "Une erreur s’est produite pendant la compression.",
     "process": "Traiter",
     "cannotReconfigureReplaced": "Les originaux ont été remplacés. Leurs réglages ne peuvent plus être modifiés.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "L’encodage matériel est indisponible pour cette vidéo. Le processeur prend le relais.",
+    "encoderSizeFallback": "L’encodage matériel est indisponible à cette résolution. Le processeur prend le relais.",
     "retryingOnCpu": "Nouvel essai sur le processeur (passe {{pass}})…",
     "retryingTargetSize": "Ajustement à la taille cible (passe {{pass}})…",
     "noOutput": "La compression n’a produit aucun fichier.",

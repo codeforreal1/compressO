@@ -322,6 +322,9 @@ pub fn to_hardware_args(
 ) -> Vec<String> {
     let mut args = Vec::with_capacity(cpu_args.len() + 8);
     let mut has_hwaccel = false;
+    // FFmpeg scopes -threads to the next file. Keep decoder budgets before
+    // each input and the global filter budgets, even for hardware encodes.
+    let last_input = cpu_args.iter().rposition(|arg| arg == "-i");
     let is_videotoolbox = encoder.api == Api::VideoToolbox;
     // The average bitrate of a target size (not `0`, which encodes by quality)
     let target_bitrate = cpu_args
@@ -347,15 +350,8 @@ pub fn to_hardware_args(
             }
             // x264's speed preset
             ("-preset", Some(_)) => index += 2,
-            // CPU thread limits do not apply to the graphics card
-            (
-                "-threads"
-                | "-filter_threads"
-                | "-filter_complex_threads"
-                | "-x265-params"
-                | "-svtav1-params",
-                Some(_),
-            ) => index += 2,
+            ("-threads", Some(_)) if last_input.is_none_or(|last| index > last) => index += 2,
+            ("-x265-params" | "-svtav1-params", Some(_)) => index += 2,
             ("-crf", Some(crf)) => {
                 let crf = crf.parse::<f32>().unwrap_or(28.0);
                 args.extend(quality_args(encoder, crf));
@@ -559,38 +555,21 @@ mod tests {
     }
 
     #[test]
-    fn cpu_thread_limit_is_not_passed_to_the_graphics_card() {
-        let cpu_args = args(&[
-            "-filter_threads",
-            "4",
-            "-filter_complex_threads",
-            "4",
-            "-threads",
-            "4",
-            "-i",
-            "in.mp4",
-            "-c:v:0",
-            "libx265",
-            "-x265-params",
-            "pools=4",
-            "-threads",
-            "4",
-            "-y",
-            "out.mp4",
+    fn hardware_encoding_keeps_decoder_and_filter_limits_only() {
+        let cpu = args(&[
+            "-filter_threads", "4", "-filter_complex_threads", "4",
+            "-threads", "4", "-i", "in.mp4", "-threads", "4", "-i", "logo.png",
+            "-c:v:0", "libx265", "-x265-params", "pools=4", "-threads", "4", "-y", "out.mp4",
         ]);
-        let hardware = to_hardware_args(
-            &cpu_args,
-            &encoder("hevc_videotoolbox", Codec::Hevc, Api::VideoToolbox),
-            None,
-        );
-        for flag in [
-            "-threads",
-            "-filter_threads",
-            "-filter_complex_threads",
-            "-x265-params",
-            "-svtav1-params",
-        ] {
-            assert!(!hardware.iter().any(|arg| arg == flag));
+        for api in [Api::VideoToolbox, Api::Nvenc, Api::Qsv, Api::Amf] {
+            let hw = to_hardware_args(&cpu, &encoder("test", Codec::Hevc, api), None);
+            for flag in ["-filter_threads", "-filter_complex_threads"] {
+                assert!(hw.windows(2).any(|pair| pair == [flag, "4"]));
+            }
+            assert_eq!(hw.windows(2).filter(|pair| *pair == ["-threads", "4"]).count(), 2);
+            assert!(!hw.iter().any(|arg| arg == "-x265-params"));
+            assert!(hw.ends_with(&args(&["-y", "out.mp4"])));
+            assert!(hw.windows(4).any(|part| part == ["-threads", "4", "-i", "logo.png"]));
         }
     }
 

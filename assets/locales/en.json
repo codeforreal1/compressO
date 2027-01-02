@@ -127,8 +127,8 @@
           "description": "Applies only to Target Size. When a video misses its target size, it is compressed again without hardware acceleration, which is slower but closer to the size."
         },
         "cpuThreadLimit": {
-          "title": "Maximum CPU cores",
-          "description": "Limits how many CPU cores FFmpeg uses when encoding on the CPU. All cores are used by default.",
+          "title": "CPU thread limit",
+          "description": "Limits CPU threads separately for decoding, filtering and software encoding. Total CPU usage can vary.",
           "all": "All",
           "cores_one": "{{count}}",
           "cores_other": "{{count}}"
@@ -1154,6 +1154,10 @@
     "failed": "Something went wrong during compression.",
     "process": "Process",
     "cannotReconfigureReplaced": "The originals were replaced, so you cannot change their settings.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Hardware encoding is unavailable for this video. Using CPU encoding.",
+    "encoderSizeFallback": "Hardware encoding is unavailable at this resolution. Using CPU encoding.",
     "retryingOnCpu": "Retrying on CPU (pass {{pass}})…",
     "retryingTargetSize": "Adjusting for target size (pass {{pass}})…",
     "noOutput": "Compression produced no output.",

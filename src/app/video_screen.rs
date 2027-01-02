@@ -889,6 +889,9 @@ impl CompressoApp {
                 self.target_size_retry,
                 self.estimated_output.map(|estimate| estimate.label()),
             ));
+            if let Some(mode) = self.encoder_mode {
+                comp_box = comp_box.child(super::encoder_status::badge(mode));
+            }
             comp_box.into_any_element()
         } else if self.transform_edit_mode && self.video_config.enable_transform {
             self.render_video_transform_canvas(media, (max_w, max_h), cx)

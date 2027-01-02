@@ -261,7 +261,7 @@ fn t_static(key: &str) -> &'static str {
             "Use hardware acceleration",
         "settings.general.performance.hardwareAcceleration.description" =>
             "Compress videos faster with hardware acceleration (Files can be slightly larger)",
-        "settings.general.performance.cpuThreadLimit.title" => "Maximum CPU cores",
+        "settings.general.performance.cpuThreadLimit.title" => "CPU thread limit",
         "settings.general.sound.completionSound.title" => "Completion sound",
         "settings.general.sound.completionSound.description" =>
             "Play a sound when a compression completes.",

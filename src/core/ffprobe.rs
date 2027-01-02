@@ -370,9 +370,9 @@ impl FFPROBE {
             "-v",
             "error",
             "-select_streams",
-            "v:0",
+            "V:0",
             "-show_entries",
-            "stream=pix_fmt,height,color_transfer,color_primaries,color_space,color_range:stream_side_data=dv_profile",
+            "stream=pix_fmt,width,height,color_transfer,color_primaries,color_space,color_range:stream_side_data=dv_profile",
             "-of",
             "json",
             path,
@@ -800,6 +800,7 @@ fn video_color(stream: &Value) -> VideoColor {
         primaries: text("color_primaries"),
         matrix: text("color_space"),
         range: text("color_range"),
+        width: stream.get("width").and_then(|w| w.as_u64()).unwrap_or(0) as u32,
         height: stream.get("height").and_then(|h| h.as_u64()).unwrap_or(0) as u32,
         dolby_vision_profile: stream
             .get("side_data_list")

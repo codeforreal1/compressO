@@ -1944,33 +1944,53 @@ impl FFMPEG {
         } else {
             log::Level::Info
         };
-        // Metadata may contain personal information. Keep its values out of diagnostics.
-        if log::log_enabled!(log_level) {
-            let mut logged = cmd_args.clone();
-            for (index, pair) in cmd_args.windows(2).enumerate() {
-                if pair[0].starts_with("-metadata") {
-                    logged[index + 1] = "<redacted>";
-                }
-            }
-            log::log!(log_level, "[ffmpeg] final command{:?}", logged);
-        }
-
         // On the graphics card first when it can encode the codec (not GIFs, audio or lossless), then
         // on the CPU if that fails, so a video is never lost to the graphics card (see
         // `hardware_encoder`)
         let mut cpu_args: Vec<String> = cmd_args.iter().map(|arg| arg.to_string()).collect();
-        // A CPU encode is limited to the chosen number of threads; hardware encoding has its own
-        // settings, & audio encoders do not need the limit
+        // Hardware encoders still share the CPU decoder and filter limits.
         if !is_audio_target {
             if let Some(limit) = cpu_limit::resolve_thread_limit(self.cpu_thread_limit) {
                 cpu_args = with_thread_limit(&cpu_args, limit);
             }
         }
-        let hardware_encoder = if preset_name.is_some() && !is_gif_target && !is_audio_target {
+        let encode_video = !is_gif_target && !is_audio_target && output_codec != "copy";
+        let wants_hardware = encode_video && preset_name.is_some()
+            && self.hardware_acceleration.unwrap_or_else(hardware_encoder::is_enabled);
+        let mut hardware_encoder = if wants_hardware {
             hardware_encoder::encoder_for_opt(self.app.as_ref(), &output_codec, self.hardware_acceleration).await
         } else {
             None
         };
+        let mut rejected_size = false;
+        // The startup probe uses a small frame. Some Macs accept H.264 at
+        // 4096 pixels but reject wider frames. Probe the *output* size rather
+        // than assuming a fixed limit or disabling acceleration for downscales.
+        if let Some(encoder) = hardware_encoder.as_ref() {
+            let source = source_color.as_ref().map(|(c, _)| (c.width, c.height));
+            if let Some((w, h)) = oversized_h264_probe(encoder, dimensions, transform_history, source) {
+                let mut probe = self.get_ffmpeg_command()?;
+                probe.args([
+                    "-nostdin", "-v", "error", "-filter_threads", "1", "-f", "lavfi",
+                    "-i", &format!("color=black:size={w}x{h}:rate=30"),
+                    "-frames:v", "1", "-c:v", encoder.name, "-f", "null", "-",
+                ]);
+                let status = self.executor_builder()
+                    .owner_window_opt(self.owner_window.as_deref())
+                    .command(probe)
+                    .with_cancel_support(vec![video_id.to_string(), batch_id.clone()], None)
+                    .build()?
+                    .spawn_and_wait_with_flag(cancelled.clone()).await?;
+                if cancelled.load(Ordering::Acquire) {
+                    return Err("CANCELLED".into());
+                }
+                if !status.success() {
+                    log::info!("[ffmpeg] {} rejected {w}x{h}, using CPU encoding", encoder.name);
+                    rejected_size = true;
+                    hardware_encoder = None;
+                }
+            }
+        }
         // On macOS, the graphics card needs far more bytes than the CPU for the same quality, so
         // by quality its bitrate is kept under a part of the source's (faster playback packs more
         // of it in each second): the output never comes out larger than its original
@@ -1993,15 +2013,6 @@ impl FFMPEG {
             }
             _ => None,
         };
-        if let Some(encoder) = &hardware_encoder {
-            log::log!(
-                log_level,
-                "[ffmpeg] on the graphics card ({}): {:?}",
-                encoder.name,
-                hardware_encoder::to_hardware_args(&cpu_args, encoder, quality_cap_kbps)
-            );
-        }
-
         let output_file_clone = output_file.clone();
         let cancel_callback: CancelCallback = Arc::new(move || {
             std::fs::remove_file(&output_file_clone).ok();
@@ -2087,6 +2098,16 @@ impl FFMPEG {
                 && supports_cpu_two_pass(&output_codec);
             for (attempt, (hardware_encoder_name, args)) in round_attempts.into_iter().enumerate() {
                 let is_last_attempt = attempt + 1 == attempt_count;
+                if encode_video && self.input_range.is_none() && !cancelled.load(Ordering::Acquire) {
+                    let mode = EncoderMode::for_attempt(
+                        hardware_encoder_name.is_some(), wants_hardware, retry_on_cpu, rejected_size,
+                    );
+                    crate::core::host::emit_opt(self.app.as_ref(), ENCODER_EVENT, EncoderEvent {
+                        batch_id: batch_id.clone(),
+                        video_id: video_id.to_owned(),
+                        mode,
+                    });
+                }
 
                 let mut effective_args = args.clone();
                 let mut use_assets_cwd = false;
@@ -2171,6 +2192,16 @@ impl FFMPEG {
                 let mut ffmpeg_cmd = self.get_ffmpeg_command()?;
                 if use_assets_cwd {
                     ffmpeg_cmd.current_dir(&self.assets_dir);
+                }
+                // Metadata may contain personal information. Keep its values out of diagnostics.
+                if log::log_enabled!(log_level) {
+                    let mut logged: Vec<_> = effective_args.iter().map(String::as_str).collect();
+                    for (index, pair) in effective_args.windows(2).enumerate() {
+                        if pair[0].starts_with("-metadata") {
+                            logged[index + 1] = "<redacted>";
+                        }
+                    }
+                    log::log!(log_level, "[ffmpeg] final command{:?}", logged);
                 }
                 ffmpeg_cmd.args(effective_args);
 
@@ -3223,6 +3254,37 @@ const TARGET_SIZE_AIM: f64 = 0.96;
 /// The most a retry's bitrate changes from the previous one's (up or down)
 const MAX_TARGET_SIZE_CHANGE: f64 = 4.0;
 
+pub(crate) const ENCODER_EVENT: &str = "video-encoder";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct EncoderEvent {
+    pub batch_id: String,
+    pub video_id: String,
+    pub mode: EncoderMode,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum EncoderMode {
+    Hardware,
+    Cpu,
+    CpuFallback,
+    SizeFallback,
+}
+
+impl EncoderMode {
+    fn for_attempt(hardware: bool, requested: bool, cpu_retry: bool, rejected_size: bool) -> Self {
+        if hardware {
+            Self::Hardware
+        } else if !requested || cpu_retry {
+            Self::Cpu
+        } else if rejected_size {
+            Self::SizeFallback
+        } else {
+            Self::CpuFallback
+        }
+    }
+}
+
 /// Sent to the window compressing a video when it is encoded again for its target size
 const TARGET_SIZE_RETRY_EVENT: &str = "target-size-retry";
 
@@ -3383,6 +3445,29 @@ fn bitrate_args(video_bitrate: u32) -> Vec<String> {
         "-bufsize:v:0".to_string(),
         format!("{}k", video_bitrate.saturating_mul(2)),
     ]
+}
+
+fn oversized_h264_probe(
+    encoder: &hardware_encoder::HardwareEncoder,
+    dimensions: Option<(f64, f64)>,
+    transforms: Option<&MediaTransformHistory>,
+    source: Option<(u32, u32)>,
+) -> Option<(u32, u32)> {
+    if encoder.api != hardware_encoder::Api::VideoToolbox || encoder.codec != hardware_encoder::Codec::H264 {
+        return None;
+    }
+    let (w, h) = match dimensions {
+        Some((w, h)) => (w.round() as u32, h.round() as u32),
+        // Crops and rotations can change the frame. Leave unknown sizes to
+        // the existing real-encode fallback instead of guessing.
+        None if transforms.is_some_and(|t| !t.is_empty()) => return None,
+        None => source?,
+    };
+    // Bound the allocation for synthetic frames from untrusted metadata.
+    if w == 0 || h == 0 || w.max(h) <= 4096 || w.max(h) > 8192 {
+        return None;
+    }
+    Some((w.next_multiple_of(2), h.next_multiple_of(2)))
 }
 
 /// Limits CPU decoding, filtergraph, and encoder threads (`x265`/`svtav1` need encoder-specific
@@ -3750,6 +3835,32 @@ fn build_straighten_filter(angle: f64) -> Option<String> {
 #[cfg(test)]
 mod thread_limit_tests {
     use super::*;
+
+    #[test]
+    fn deliberate_cpu_passes_are_not_hardware_failures() {
+        use EncoderMode::*;
+        assert_eq!(EncoderMode::for_attempt(true, true, false, false), Hardware);
+        assert_eq!(EncoderMode::for_attempt(false, false, false, false), Cpu);
+        assert_eq!(EncoderMode::for_attempt(false, true, true, false), Cpu);
+        assert_eq!(EncoderMode::for_attempt(false, true, false, true), SizeFallback);
+        assert_eq!(EncoderMode::for_attempt(false, true, false, false), CpuFallback);
+    }
+
+    #[test]
+    fn oversized_h264_uses_final_dimensions_and_only_probes_videotoolbox() {
+        use hardware_encoder::{Api, Codec, HardwareEncoder};
+        let mut enc = HardwareEncoder { api: Api::VideoToolbox, codec: Codec::H264, name: "h264_videotoolbox" };
+        let original = Some((4464, 2930));
+        assert_eq!(oversized_h264_probe(&enc, None, None, original), original);
+        assert_eq!(oversized_h264_probe(&enc, Some((4096., 2930.)), None, original), None);
+        assert_eq!(oversized_h264_probe(&enc, Some((4097., 2929.)), None, None), Some((4098, 2930)));
+        assert_eq!(oversized_h264_probe(&enc, None, None, Some((u32::MAX, 10))), None);
+        enc.codec = Codec::Hevc;
+        assert_eq!(oversized_h264_probe(&enc, None, None, original), None);
+        enc.codec = Codec::H264;
+        enc.api = Api::Nvenc;
+        assert_eq!(oversized_h264_probe(&enc, None, None, original), None);
+    }
 
     #[test]
     fn thread_limit_is_added_before_the_output() {

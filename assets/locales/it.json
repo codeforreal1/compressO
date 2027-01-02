@@ -127,8 +127,8 @@
           "description": "Si applica solo a \"Dimensione obiettivo\". Quando un video non raggiunge la dimensione obiettivo, viene compresso di nuovo senza accelerazione hardware: è più lento ma più vicino alla dimensione."
         },
         "cpuThreadLimit": {
-          "title": "Numero massimo di core CPU",
-          "description": "Limita quanti core CPU usa FFmpeg durante la codifica sulla CPU. Per impostazione predefinita vengono usati tutti i core.",
+          "title": "Limite di thread CPU",
+          "description": "Limita i thread per ogni fase di decodifica, filtraggio e codifica software dei video. L’uso complessivo della CPU può variare.",
           "all": "Tutti",
           "cores_many": "{{count}}",
           "cores_one": "{{count}}",
@@ -1169,6 +1169,10 @@
     "failed": "Si è verificato un errore durante la compressione.",
     "process": "Elabora",
     "cannotReconfigureReplaced": "Gli originali sono stati sostituiti. Non puoi più modificarne le impostazioni.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Codifica hardware non disponibile per questo video. Verrà usata la CPU.",
+    "encoderSizeFallback": "Codifica hardware non disponibile a questa risoluzione. Verrà usata la CPU.",
     "retryingOnCpu": "Nuovo tentativo sulla CPU (passaggio {{pass}})…",
     "retryingTargetSize": "Adattamento alla dimensione desiderata (passaggio {{pass}})…",
     "noOutput": "La compressione non ha prodotto alcun file.",

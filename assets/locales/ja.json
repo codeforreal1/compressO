@@ -127,8 +127,8 @@
           "description": "「目標サイズ」にのみ適用されます。動画が目標サイズに届かない場合、ハードウェアアクセラレーションなしで再圧縮します。時間はかかりますが、サイズにより近くなります。"
         },
         "cpuThreadLimit": {
-          "title": "CPUコアの上限",
-          "description": "CPUでのエンコード時にFFmpegが使用するCPUコア数を制限します。デフォルトではすべてのコアを使用します。",
+          "title": "CPU スレッド数の上限",
+          "description": "動画のデコード、フィルター処理、ソフトウェアエンコードの各段階でスレッド数を制限します。CPU 全体の使用率は変動します。",
           "all": "すべて",
           "cores_other": "{{count}}",
           "cores_one": "{{count}}"
@@ -1154,6 +1154,10 @@
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>元のファイルをゴミ箱に移動</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "元のファイルが置き換えられたため、設定を変更できません。",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "この動画ではハードウェアエンコードを利用できないため、CPUでエンコードします。",
+    "encoderSizeFallback": "この解像度ではハードウェアエンコードを利用できないため、CPUでエンコードします。",
     "retryingOnCpu": "CPU で再試行中（{{pass}} 回目）…",
     "retryingTargetSize": "目標サイズに調整中（{{pass}} 回目）…",
     "noOutput": "圧縮後のファイルが作成されませんでした。",

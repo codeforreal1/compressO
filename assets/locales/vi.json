@@ -127,8 +127,8 @@
           "description": "Chỉ áp dụng cho \"Kích thước mục tiêu\". Khi video không đạt kích thước mục tiêu, nó được nén lại không dùng tăng tốc phần cứng, chậm hơn nhưng sát kích thước hơn."
         },
         "cpuThreadLimit": {
-          "title": "Số lõi CPU tối đa",
-          "description": "Giới hạn số lõi CPU mà FFmpeg sử dụng khi mã hóa trên CPU. Theo mặc định, tất cả các lõi đều được sử dụng.",
+          "title": "Giới hạn luồng CPU",
+          "description": "Giới hạn số luồng ở từng bước giải mã, lọc và mã hóa video bằng phần mềm. Tổng mức sử dụng CPU có thể thay đổi.",
           "all": "Tất cả",
           "cores_other": "{{count}}",
           "cores_one": "{{count}}"
@@ -1154,6 +1154,10 @@
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>Chuyển tệp gốc vào thùng rác</setting> is on, so it cannot be compressed again.",
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>Chuyển tệp gốc vào thùng rác</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "Các tệp gốc đã bị thay thế nên bạn không thể thay đổi cài đặt nữa.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Không thể mã hóa video này bằng phần cứng. Đang dùng CPU.",
+    "encoderSizeFallback": "Không thể mã hóa bằng phần cứng ở độ phân giải này. Đang dùng CPU.",
     "retryingOnCpu": "Đang thử lại bằng CPU (lượt {{pass}})…",
     "retryingTargetSize": "Đang điều chỉnh theo kích thước mục tiêu (lượt {{pass}})…",
     "noOutput": "Quá trình nén không tạo được tệp nào.",

@@ -127,8 +127,8 @@
           "description": "\"목표 크기\"에만 적용됩니다. 동영상이 목표 크기에 맞지 않으면 하드웨어 가속 없이 다시 압축합니다. 더 느리지만 크기에 더 가깝습니다."
         },
         "cpuThreadLimit": {
-          "title": "최대 CPU 코어",
-          "description": "CPU에서 인코딩할 때 FFmpeg가 사용할 CPU 코어 수를 제한합니다. 기본적으로 모든 코어를 사용합니다.",
+          "title": "CPU 스레드 제한",
+          "description": "동영상 디코딩, 필터링, 소프트웨어 인코딩의 각 단계에서 스레드 수를 제한합니다. 전체 CPU 사용률은 달라질 수 있습니다.",
           "all": "모두",
           "cores_other": "{{count}}",
           "cores_one": "{{count}}"
@@ -1154,6 +1154,10 @@
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>원본 파일을 휴지통으로 이동</setting> is on, so it cannot be compressed again.",
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>원본 파일을 휴지통으로 이동</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "원본 파일이 교체되어 설정을 변경할 수 없습니다.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "이 동영상에서는 하드웨어 인코딩을 사용할 수 없어 CPU로 인코딩합니다.",
+    "encoderSizeFallback": "이 해상도에서는 하드웨어 인코딩을 사용할 수 없어 CPU로 인코딩합니다.",
     "retryingOnCpu": "CPU로 다시 시도 중({{pass}}차)…",
     "retryingTargetSize": "목표 크기에 맞추는 중({{pass}}차)…",
     "noOutput": "압축된 파일이 생성되지 않았습니다.",

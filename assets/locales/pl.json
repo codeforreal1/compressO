@@ -127,8 +127,8 @@
           "description": "Dotyczy tylko trybu „Rozmiar docelowy”. Gdy wideo nie osiągnie rozmiaru docelowego, jest kompresowane ponownie bez przyspieszenia sprzętowego, co jest wolniejsze, ale dokładniejsze."
         },
         "cpuThreadLimit": {
-          "title": "Maksymalna liczba rdzeni CPU",
-          "description": "Ogranicza liczbę rdzeni CPU używanych przez FFmpeg podczas kodowania na CPU. Domyślnie używane są wszystkie rdzenie.",
+          "title": "Limit wątków CPU",
+          "description": "Ogranicza liczbę wątków na każdym etapie dekodowania, filtrowania i programowego kodowania wideo. Łączne użycie CPU może się różnić.",
           "all": "Wszystkie",
           "cores_few": "{{count}}",
           "cores_many": "{{count}}",
@@ -1184,6 +1184,10 @@
     "failed": "Podczas kompresji wystąpił błąd.",
     "process": "Przetwórz",
     "cannotReconfigureReplaced": "Oryginały zostały zastąpione. Nie można już zmienić ich ustawień.",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "Kodowanie sprzętowe jest niedostępne dla tego filmu. Użyto procesora.",
+    "encoderSizeFallback": "Kodowanie sprzętowe jest niedostępne przy tej rozdzielczości. Użyto procesora.",
     "retryingOnCpu": "Ponowna próba na CPU (przebieg {{pass}})…",
     "retryingTargetSize": "Dostosowywanie do rozmiaru docelowego (przebieg {{pass}})…",
     "noOutput": "Kompresja nie utworzyła żadnego pliku.",

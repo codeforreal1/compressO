@@ -127,8 +127,8 @@
           "description": "僅適用於「依目標大小」。影片未達到目標大小時，將不使用硬體加速重新壓縮，速度較慢但更接近目標大小。"
         },
         "cpuThreadLimit": {
-          "title": "CPU 核心上限",
-          "description": "限制 FFmpeg 在 CPU 上編碼時使用的 CPU 核心數。預設使用所有核心。",
+          "title": "CPU 執行緒上限",
+          "description": "分別限制影片解碼、濾鏡處理和軟體編碼各階段的執行緒數。CPU 總使用率可能會變動。",
           "all": "全部",
           "cores_other": "{{count}}",
           "cores_one": "{{count}}"
@@ -1154,6 +1154,10 @@
     "reconfigureOriginalReplaced_one": "The original was moved to the Trash because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
     "reconfigureOriginalReplaced_windows_one": "The original was moved to the Recycle Bin because <setting>將原始檔案移至垃圾桶</setting> is on, so it cannot be compressed again.",
     "cannotReconfigureReplaced": "原始檔案已被取代，無法再變更設定。",
+    "cpuEncoder": "CPU",
+    "gpuEncoder": "GPU",
+    "encoderFallback": "此影片無法使用硬體編碼。正在使用 CPU 編碼。",
+    "encoderSizeFallback": "此解析度不支援硬體編碼。正在使用 CPU 編碼。",
     "retryingOnCpu": "正在使用 CPU 重試（第 {{pass}} 次）…",
     "retryingTargetSize": "正在調整至目標大小（第 {{pass}} 次）…",
     "noOutput": "壓縮未產生檔案。",
